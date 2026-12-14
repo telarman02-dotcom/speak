@@ -3,13 +3,14 @@
  * with a cached copy so the installed app still opens offline.
  * Only same-origin GET requests are handled (no CDN files in this project).
  */
-const CACHE = 'diction-shell-v2';
+const CACHE = 'diction-shell-v3';
 const SHELL = [
   './', './index.html', './manifest.json',
   './style.css', './login.css', './shadowing.css', './teleprompter.css', './slice.css', './log.css',
   './app.js', './theme.js', './auth.js', './firebase-config.js',
   './utils.js', './storage.js', './starterData.js', './speech.js', './matcher.js', './recognizer.js',
   './shadowing.js', './teleprompter.js', './slice.js', './log.js',
+  './fonts/pacifico.woff2',
   './pwa-192x192.png', './pwa-512x512.png', './pwa-maskable-512x512.png', './apple-touch-icon.png', './icon.svg'
 ];
 

@@ -96,7 +96,8 @@ export async function mount(container, ctx) {
   offCleanup = ctx.ui.registerCleanup(releaseResult);
   ctx.ui.setTitle('Shadow');
   ctx.ui.setActions([
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add practice text', on: { click: openAddText } }, icon('plus', { size: 22 }))
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add practice text', on: { click: openAddText } }, icon('plus', { size: 22 })),
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Messages', title: 'Messages', on: { click: openMessages } }, icon('list', { size: 20 }))
   ]);
   try { voiceName = (await ctx.storage.getStats()).voiceName || ''; } catch (e) { voiceName = ''; }
   await loadTopics();
@@ -216,34 +217,99 @@ async function startSession(btn) {
 
 function renderActive() {
   clear(root);
-  const fill = h('div', { class: 'progress-fill' });
-  const counter = h('span', { class: 'caps' }, '');
+  // battery-style progress: how much of the set is done
+  const battFill = h('span', { class: 'batt-fill' });
+  const battPct = h('span', { class: 'batt-pct tabular' }, '0%');
+  const counter = h('span', { class: 'batt-count' }, '');
   const dot = h('span', { class: 'dot' });
   const pillText = h('span', {}, '');
   const pill = h('span', { class: 'status-pill', 'data-state': 'idle' }, dot, pillText);
-  const sentence = h('p', { class: 'shadow-sentence', 'aria-live': 'polite' }, '');
-  const phaseText = h('p', { class: 'shadow-phase-text' }, '');
+  const sentence = h('p', { class: 'char-sentence', 'aria-live': 'polite' });
+  const phaseText = h('p', { class: 'you-hint' }, '');
   const turnFill = h('div', { class: 'turn-fill' });
 
-  const pauseBtn = h('button', { class: 'btn', type: 'button', on: { click: function () { C.ui.session.pause(); } } }, icon('pause', { size: 18 }), 'Pause');
+  const pauseBtn = h('button', { class: 'btn', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 18 }), 'Pause');
   const stopBtn = h('button', { class: 'btn btn-danger', type: 'button', on: { click: stopEarly } }, icon('stop', { size: 18 }), 'Stop');
 
+  // who is speaking: the built-in voice vs you — two clearly separated cards
+  const charCard = h('div', { class: 'speaker-card char-card is-active' },
+    h('div', { class: 'speaker-head' }, icon('volume', { size: 15 }), h('span', {}, 'Voice')),
+    sentence);
+  const youCard = h('div', { class: 'speaker-card you-card' },
+    h('div', { class: 'speaker-head' }, icon('mic', { size: 15 }), h('span', {}, 'You')),
+    h('div', { class: 'you-body' },
+      phaseText,
+      h('div', { class: 'turn-bar', 'aria-hidden': 'true' }, turnFill)));
+
   root.appendChild(h('div', { class: 'shadow-active' },
-    h('div', { class: 'progress' }, fill),
-    h('div', { class: 'shadow-meta' }, counter, pill),
-    h('div', { class: 'shadow-stage' },
-      sentence,
-      h('div', { class: 'shadow-phase' }, phaseText, h('div', { class: 'turn-bar', 'aria-hidden': 'true' }, turnFill))),
+    h('div', { class: 'batt-row' },
+      h('span', { class: 'battery', 'aria-hidden': 'true' }, battFill),
+      battPct,
+      counter),
+    h('div', { class: 'shadow-meta' }, pill),
+    h('div', { class: 'shadow-stage' }, charCard, youCard),
     h('div', { class: 'dock shadow-dock' }, pauseBtn, stopBtn)));
-  S.ui = { fill: fill, counter: counter, pill: pill, pillText: pillText, sentence: sentence, phaseText: phaseText, turnFill: turnFill };
+  S.ui = {
+    battFill: battFill, battPct: battPct, counter: counter,
+    pill: pill, pillText: pillText,
+    sentence: sentence, phaseText: phaseText, turnFill: turnFill,
+    charCard: charCard, youCard: youCard, pauseBtn: pauseBtn,
+    wordEls: []
+  };
 }
 
 function showSentence(i) {
   const u = S.ui;
-  u.counter.textContent = 'Sentence ' + (i + 1) + ' of ' + S.sentences.length;
-  u.sentence.textContent = S.sentences[i];
-  u.fill.style.width = (i / S.sentences.length * 100).toFixed(1) + '%';
+  const total = S.sentences.length;
+  const pct = Math.round((i + 1) / total * 100);
+  u.battFill.style.width = pct + '%';
+  u.battPct.textContent = pct + '%';
+  u.counter.textContent = 'Sentence ' + (i + 1) + ' of ' + total;
+  // split into word spans so the sentence can light up word-by-word while the voice speaks
+  clear(u.sentence);
+  u.wordEls = [];
+  String(S.sentences[i]).split(/(\s+)/).forEach(function (part) {
+    if (!part) return;
+    if (/^\s+$/.test(part)) u.sentence.appendChild(document.createTextNode(part));
+    else {
+      const sp = h('span', { class: 'kw' }, part);
+      u.sentence.appendChild(sp);
+      u.wordEls.push(sp);
+    }
+  });
   u.turnFill.style.width = '0%';
+}
+
+/* approximate karaoke while TTS plays (no word-boundary events on mobile) */
+let karaokeTimer = null;
+function startKaraoke(rate) {
+  stopKaraoke();
+  if (!S || !S.ui || !S.ui.wordEls.length) return;
+  const els2 = S.ui.wordEls;
+  const est = Math.max(900, els2.length * 340 / (rate || 1));
+  const t0 = performance.now();
+  karaokeTimer = setInterval(function () {
+    if (!S || !S.ui) { stopKaraoke(); return; }
+    const idx = Math.min(els2.length - 1, Math.floor((performance.now() - t0) / est * els2.length));
+    els2.forEach(function (el, k) { el.classList.toggle('is-now', k === idx); });
+  }, 70);
+}
+function stopKaraoke() {
+  if (karaokeTimer) { clearInterval(karaokeTimer); karaokeTimer = null; }
+  const u = S && S.ui;
+  if (u && u.wordEls) u.wordEls.forEach(function (el) { el.classList.remove('is-now'); });
+}
+
+function setPauseBtn(paused) {
+  if (!S || !S.ui) return;
+  const b = S.ui.pauseBtn;
+  clear(b);
+  append(b, icon(paused ? 'play' : 'pause', { size: 18 }), paused ? 'Resume' : 'Pause');
+}
+function onTogglePause() {
+  if (!S) return;
+  if (S.paused) C.ui.session.resume();
+  else C.ui.session.pause();
 }
 
 function setPhase(phase) {
@@ -258,6 +324,8 @@ function setPhase(phase) {
   u.pillText.textContent = m[0];
   u.pill.setAttribute('data-state', m[1]);
   u.phaseText.textContent = m[2];
+  u.charCard.classList.toggle('is-active', phase === 'listen');
+  u.youCard.classList.toggle('is-active', phase === 'turn');
   if (phase !== 'turn') u.turnFill.style.width = '0%';
 }
 
@@ -273,7 +341,9 @@ async function runLoop(token, from) {
     await sleep(TIMING.preSpeakMs);
     if (!isAlive(token)) return;
     const spokeAt = performance.now();
+    startKaraoke(st.speed);
     const res = await speakAsync(st.sentences[i], { rate: st.speed, voiceName: voiceName });
+    stopKaraoke();
     const spokeMs = res === 'ended' ? performance.now() - spokeAt : 0;
     if (!isAlive(token)) return;
     if (res === 'timeout' || res === 'error' || res === 'unsupported') C.ui.toast('Voice playback timed out - moving on', 2400);
@@ -313,10 +383,10 @@ async function yourTurn(i, token, spokeMs) {
 
   const t0 = performance.now();
   for (;;) {
+    if (!isAlive(token)) break;                                  // paused/stopped: do not touch the UI again
     const now = performance.now();
     const el = now - t0;
     if (st.ui) st.ui.turnFill.style.width = Math.min(100, el / turnMs * 100).toFixed(1) + '%';
-    if (!isAlive(token)) break;
     if (meter) {
       if (gate.shouldEnd(now)) break;                                  // you spoke, then went quiet
       if (el >= turnMs && gate.silentFor(now, 400)) break;             // time is up and you are not speaking
@@ -347,7 +417,9 @@ function onPause() {
   S.paused = true;
   S.sw.pause();
   cancelSpeech();
+  stopKaraoke();
   abortRecording();
+  setPauseBtn(true);
   setPhase('paused');
 }
 
@@ -355,6 +427,7 @@ function onResume() {
   if (!S || S.ended) return;
   S.paused = false;
   S.sw.start();
+  setPauseBtn(false);
   const t = ++S.token;
   runLoop(t, S.index);                          // restarts the current sentence from the Listen phase
 }
@@ -380,6 +453,7 @@ function endSession(early) {
   st.token++;
   st.sw.pause();
   cancelSpeech();
+  stopKaraoke();
   abortRecording();
   C.ui.session.exit();
   S = null;
@@ -574,6 +648,31 @@ function openAddText() {
       h('p', { class: 'footnote', style: { margin: '0' } }, 'Long texts are split into parts of about 100-150 words, at sentence ends.')),
     footer: [saveBtn]
   });
+}
+
+/* ===================== messages (toast history, Read-picker style dropdown) ===================== */
+
+function timeLabel(ts) {
+  const d = new Date(ts || 0);
+  let hh = d.getHours();
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ap = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12 || 12;
+  return hh + ':' + mm + ' ' + ap;
+}
+
+function openMessages() {
+  const items = (C.ui.getToasts ? C.ui.getToasts() : []).slice(0, 30);
+  const list = h('div', { class: 'stack', style: { gap: '4px' } });
+  if (!items.length) {
+    list.appendChild(h('p', { class: 'footnote', style: { margin: '0' } }, 'No messages yet.'));
+  }
+  items.forEach(function (m) {
+    list.appendChild(h('div', { class: 'msg-row' },
+      h('span', { class: 'msg-text' }, m.text),
+      h('span', { class: 'msg-time' }, timeLabel(m.at))));
+  });
+  C.ui.openSheet({ title: 'Messages', body: list });
 }
 
 /* ===================== voice picker ===================== */

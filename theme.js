@@ -19,12 +19,6 @@
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', t === 'dark' ? '#0C0C0E' : '#FFFFFF');
     listeners.forEach(function (fn) { try { fn(mode, t); } catch (e) { /* ignore */ } });
-    // keep every theme pill (login + settings) in sync
-    document.querySelectorAll('.theme-opt').forEach(function (el) {
-      const on = el.getAttribute('data-set') === mode;
-      el.classList.toggle('is-active', on);
-      if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(on));
-    });
   }
 
   // initial paint
@@ -44,6 +38,11 @@
     set: function (mode) {
       try { localStorage.setItem(KEY, mode); } catch (e) { /* ignore */ }
       apply(mode);
+    },
+    /* One-tap light <-> dark toggle (theme-switcher style single button). */
+    toggle: function () {
+      var cur = resolve(read());
+      this.set(cur === 'dark' ? 'light' : 'dark');
     },
     onChange: function (fn) { listeners.push(fn); return function () { var i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; }
   };

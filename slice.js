@@ -198,7 +198,9 @@ function openAddWords() {
 function sameWord(target, heard) {
   if (target === heard) return true;
   if (utils.isHomophone(target, heard)) return true;
-  return target.length >= 9 && utils.similarity(target, heard) >= 0.88;
+  if (target.length >= 8 && utils.similarity(target, heard) >= 0.85) return true;
+  if (target.length >= 9 && utils.similarity(target, heard) >= 0.88) return true;
+  return false;
 }
 
 /** Does any heard word (or two neighbours joined, "comfort able") match the target? */
@@ -228,14 +230,20 @@ function startRound(opts) {
     queue: words.slice(), total: words.length, live: [], lanes: new Set(),
     cuts: [], misses: new Map(), streak: 0, best: 0,
     sw: new utils.Stopwatch(), paused: false, ended: false, playing: false,
-    lastSpawn: -1e9, rec: null, tick: null, endTimer: null, countToken: 0, ui: null
+    lastSpawn: -1e9, lastWordsAt: performance.now(),
+    rec: null, tick: null, endTimer: null, countToken: 0, ui: null
   };
   renderStage();
   S.rec = createRecognizer({
     lang: 'en-IN', revise: true,
     onWords: onWords, onStatus: setStatus,
     onError: function () { C.ui.micDenied(); C.ui.session.pause(); },
-    onGiveUp: function () { C.ui.session.pause(); }
+    // keep trying during a round instead of silently giving up mid-game
+    onGiveUp: function () {
+      const st = S;
+      if (!st || st.ended || st.paused) return;
+      setTimeout(function () { if (S === st && !st.ended && !st.paused && S.rec) S.rec.start(); }, 500);
+    }
   });
   S.rec.start();                       // starts early, so the microphone prompt never appears mid-game
   S.tick = setInterval(tick, TIMING.tickMs);
@@ -247,7 +255,7 @@ function renderStage() {
   const dot = h('span', { class: 'dot' });
   const pillText = h('span', {}, 'Listening');
   const pill = h('span', { class: 'status-pill', 'data-state': 'listening', role: 'status' }, dot, pillText);
-  const pauseBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: function () { C.ui.session.pause(); } } }, icon('pause', { size: 16 }), 'Pause');
+  const pauseBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 16 }), 'Pause');
   const score = h('span', { class: 'slice-score tabular' }, '');
   const count = h('div', { class: 'slice-count', 'aria-live': 'polite' }, '');
   const stage = h('div', { class: 'slice-stage' }, count);
@@ -259,8 +267,20 @@ function renderStage() {
     stage,
     h('div', { class: 'dock' }, finishBtn)));
   C.ui.setActions([]);
-  S.ui = { pill: pill, pillText: pillText, score: score, stage: stage, count: count };
+  S.ui = { pill: pill, pillText: pillText, score: score, stage: stage, count: count, pauseBtn: pauseBtn };
   updateScore();
+}
+
+function setPauseBtn(paused) {
+  if (!S || !S.ui) return;
+  const b = S.ui.pauseBtn;
+  clear(b);
+  append(b, icon(paused ? 'play' : 'pause', { size: 16 }), paused ? 'Resume' : 'Pause');
+}
+function onTogglePause() {
+  if (!S) return;
+  if (S.paused) C.ui.session.resume();
+  else C.ui.session.pause();
 }
 
 function setStatus(state) {
@@ -294,6 +314,8 @@ function lifeMs() { return Math.max(60, Math.round(S.speed.lifeMs * TIMING.lifeS
 function tick() {
   if (!S || S.ended || S.paused || !S.playing) return;
   const t = now();
+  // stall watchdog: words are falling but the engine has gone quiet for too long
+  if (S.live.length && performance.now() - S.lastWordsAt > 10000) restartRecognition();
   S.live.slice().forEach(function (w) { if (t >= w.expireAt) missWord(w); });
   while (S.live.length < S.speed.visible && S.queue.length && t - S.lastSpawn >= TIMING.spawnGapMs) spawn(t);
   if (!S.queue.length && !S.live.length && !S.endTimer) {
@@ -370,7 +392,17 @@ function missWord(w) {
 
 function onWords(words) {
   if (!S || S.ended || S.paused || !S.playing) return;
+  S.lastWordsAt = performance.now();
   S.live.slice().forEach(function (w) { if (heardTarget(w.norm, words)) cutWord(w); });
+}
+
+/* Chrome's recognition stream sometimes stalls mid-round without any error.
+ * If nothing has arrived for a while while words are on screen, force a fresh session. */
+function restartRecognition() {
+  if (!S || !S.rec || S.ended || S.paused) return;
+  S.lastWordsAt = performance.now();
+  try { S.rec.pause(); } catch (e) { /* ignore */ }
+  try { S.rec.start(); } catch (e) { /* ignore */ }
 }
 
 function onPause() {
@@ -380,12 +412,15 @@ function onPause() {
   S.sw.pause();
   S.live.forEach(function (w) { if (w.anim) { try { w.anim.pause(); } catch (e) { /* ignore */ } } });
   if (S.rec) S.rec.pause();
+  setPauseBtn(true);
   setStatus('paused');
 }
 
 function onResume() {
   if (!S || S.ended) return;
   S.paused = false;
+  S.lastWordsAt = performance.now();
+  setPauseBtn(false);
   setStatus('listening');
   S.rec.start();
   if (!S.playing) { runCountdown(); return; }

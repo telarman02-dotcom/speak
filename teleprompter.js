@@ -16,7 +16,6 @@ let C = null, root = null, utils = null;
 let h, icon, clear, append;
 let items = [];
 let selectedId = null;       // survives tab switches
-let showSize = true;
 let voiceName = '';
 let S = null;                // active reading session
 let R = null;                // finished session waiting in the result sheet
@@ -80,20 +79,27 @@ function buildText(tokens) {
   return { p: p, spans: spans };
 }
 
-/* Scroll word reveal (gooseui-scroll-word-reveal reference):
- * idle preview only — words start dim and light up as they cross the reveal line while scrolling. */
-function attachWordReveal(scroll, spans) {
+/* Scroll word reveal — rolling 2-line window:
+ * only the reading line + the next 2 lines are clear; everything else stays blurred.
+ * The window follows the reading position, so a fast scroll never "loads" the whole text. */
+function attachWordReveal(scroll, spans, getAnchorY) {
   let raf = 0;
   function update() {
     raf = 0;
-    if (!scroll.isConnected) return;
-    const line = scroll.clientHeight * 0.72;
+    if (!scroll.isConnected || !spans.length) return;
     const top = scroll.scrollTop;
+    const first = spans[0];
+    // line PITCH (computed line-height), not the span's own box — counts real lines
+    const cs = getComputedStyle(first);
+    let lineH = parseFloat(cs.lineHeight);
+    if (!lineH || Number.isNaN(lineH)) lineH = first.offsetHeight || 40;
+    const anchor = getAnchorY ? getAnchorY(top) : 0;           // viewport-y of the reading position
+    const start = anchor - lineH * 0.5;                        // hide the line above the window
+    const end = anchor + lineH * 3.05;                         // current line + exactly two below
     for (let i = 0; i < spans.length; i++) {
       const el = spans[i];
-      if (el.classList.contains('lit')) continue;
-      if (el.offsetTop - top < line) el.classList.add('lit');
-      else break; // spans are in document order: everything after this is further down
+      const y = el.offsetTop - top;
+      el.classList.toggle('lit', y >= start && y < end);        // non-cumulative rolling window
     }
   }
   function onScroll() {
@@ -103,9 +109,12 @@ function attachWordReveal(scroll, spans) {
   // initial paint: element may not be in the DOM yet when this runs
   requestAnimationFrame(update);
   requestAnimationFrame(function () { requestAnimationFrame(update); });
-  return function detach() {
-    scroll.removeEventListener('scroll', onScroll);
-    if (raf) cancelAnimationFrame(raf);
+  return {
+    update: function () { if (!raf && scroll.isConnected) raf = requestAnimationFrame(update); },
+    detach: function () {
+      scroll.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    }
   };
 }
 
@@ -119,38 +128,33 @@ function renderIdle() {
 
   C.ui.setTitle('Read');
   C.ui.setActions([
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add text', on: { click: openAddText } }, icon('plus', { size: 22 })),
-    h('button', { class: 'icon-btn boxed', type: 'button', 'aria-label': 'Reading size', 'aria-pressed': String(showSize),
-      on: { click: function () { showSize = !showSize; renderIdle(); } } }, h('span', { class: 'aa' }, 'Aa'))
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add text', on: { click: openAddText } }, icon('plus', { size: 22 }))
   ]);
 
   const select = h('button', { class: 'read-select', type: 'button', 'aria-haspopup': 'dialog', on: { click: openPicker } },
     h('span', { class: 'read-select-title' }, item.title), icon('chevronDown', { size: 18 }));
 
-  let sizeStrip = null;
   const text = buildText(tokens);
   const scroll = h('div', { class: 'read-scroll' }, text.p);
   scroll.style.setProperty('--read-size', C.settings.fontSize + 'px');
   attachWordReveal(scroll, text.spans); // auto-disposes: listener dies with the element
 
-  if (showSize) {
-    const value = h('span', { class: 'tabular read-size-value' }, C.settings.fontSize + 'px');
-    const range = h('input', { type: 'range', min: String(MIN_SIZE), max: String(MAX_SIZE), step: '1', value: String(C.settings.fontSize), 'aria-label': 'Reading size' });
-    const fill = h('div', { class: 'slider-fill' });
-    fill.style.width = sliderFill(C.settings.fontSize);
-    range.addEventListener('input', function () {
-      const v = Number(range.value);
-      C.settings.fontSize = v;
-      value.textContent = v + 'px';
-      fill.style.width = sliderFill(v);
-      scroll.style.setProperty('--read-size', v + 'px');
-    });
-    range.addEventListener('change', async function () {
-      try { await C.storage.saveSettings({ fontSize: Number(range.value) }); } catch (e) { C.ui.toast(e.message || 'Could not save.'); }
-    });
-    sizeStrip = h('div', { class: 'read-size' }, h('span', { class: 'caps' }, 'Reading size'),
-      h('div', { class: 'slider read-slider' }, h('div', { class: 'slider-track' }), fill, range), value);
-  }
+  const value = h('span', { class: 'tabular read-size-value' }, C.settings.fontSize + 'px');
+  const range = h('input', { type: 'range', min: String(MIN_SIZE), max: String(MAX_SIZE), step: '1', value: String(C.settings.fontSize), 'aria-label': 'Reading size' });
+  const fill = h('div', { class: 'slider-fill' });
+  fill.style.width = sliderFill(C.settings.fontSize);
+  range.addEventListener('input', function () {
+    const v = Number(range.value);
+    C.settings.fontSize = v;
+    value.textContent = v + 'px';
+    fill.style.width = sliderFill(v);
+    scroll.style.setProperty('--read-size', v + 'px');
+  });
+  range.addEventListener('change', async function () {
+    try { await C.storage.saveSettings({ fontSize: Number(range.value) }); } catch (e) { C.ui.toast(e.message || 'Could not save.'); }
+  });
+  const sizeStrip = h('div', { class: 'read-size' },
+    h('div', { class: 'slider read-slider' }, h('div', { class: 'slider-track' }), fill, range), value);
 
   const listen = canListen();
   const startBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'readStart', on: { click: startReading } }, 'Start Reading');
@@ -260,7 +264,7 @@ function renderActive() {
   const dot = h('span', { class: 'dot' });
   const pillText = h('span', {}, 'Listening');
   const pill = h('span', { class: 'status-pill', 'data-state': 'listening', role: 'status' }, dot, pillText);
-  const pauseBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: function () { C.ui.session.pause(); } } }, icon('pause', { size: 16 }), 'Pause');
+  const pauseBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 16 }), 'Pause');
   const text = buildText(S.tokens);
   const scroll = h('div', { class: 'read-scroll reading' }, text.p);
   scroll.style.setProperty('--read-size', C.settings.fontSize + 'px');
@@ -271,7 +275,24 @@ function renderActive() {
     scroll,
     h('div', { class: 'dock' }, finishBtn)));
   C.ui.setActions([]);
-  S.spans = text.spans; S.scroll = scroll; S.ui = { pill: pill, pillText: pillText };
+  S.spans = text.spans; S.scroll = scroll; S.ui = { pill: pill, pillText: pillText, pauseBtn: pauseBtn };
+  // same rolling 2-line window, anchored to the word being read
+  S.reveal = attachWordReveal(scroll, text.spans, function (top) {
+    const a = S && S.spans[S.matcher.index];
+    return a ? a.offsetTop - top : 0;
+  });
+}
+
+function setPauseBtn(paused) {
+  if (!S || !S.ui) return;
+  const b = S.ui.pauseBtn;
+  clear(b);
+  append(b, icon(paused ? 'play' : 'pause', { size: 16 }), paused ? 'Resume' : 'Pause');
+}
+function onTogglePause() {
+  if (!S) return;
+  if (S.paused) C.ui.session.resume();
+  else C.ui.session.pause();
 }
 
 function setStatus(state) {
@@ -286,10 +307,10 @@ function paint(i) {
   if (!el) return;
   const m = S.matcher;
   const state = m.states[i];
-  let cls = 'tok';
-  if (state !== 'unread') cls += ' ' + state;
-  else if (i === m.index && !m.done) cls += ' active';
-  el.className = cls;
+  // classList (not className) so the reveal window's `lit` class survives
+  el.classList.remove('green', 'red', 'active');
+  if (state !== 'unread') el.classList.add(state);
+  else if (i === m.index && !m.done) el.classList.add('active');
 }
 
 function paintAll() { for (let i = 0; i < S.spans.length; i++) paint(i); }
@@ -299,6 +320,7 @@ function refresh(changed) {
   if (S.lit >= 0) paint(S.lit);
   S.lit = S.matcher.done ? -1 : S.matcher.index;
   if (S.lit >= 0) paint(S.lit);
+  if (S.reveal) S.reveal.update();
   scrollToActive(false);
 }
 
@@ -346,6 +368,7 @@ function onPause() {
   S.paused = true;
   S.sw.pause();
   if (S.rec) S.rec.pause();
+  setPauseBtn(true);
   setStatus('paused');
 }
 
@@ -354,6 +377,7 @@ function onResume() {
   S.paused = false;
   S.sw.start();
   S.lastActivity = performance.now();
+  setPauseBtn(false);
   setStatus('listening');
   S.rec.start();
 }

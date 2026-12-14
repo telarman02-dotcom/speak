@@ -97,9 +97,12 @@ export function cancelSpeech() {
 export function speakAsync(text, opts) {
   const rate = (opts && opts.rate) || 1;
   const lang = (opts && opts.lang) || 'en-IN';
-  return new Promise(function (resolve) {
-    if (!ttsSupported()) { resolve('unsupported'); return; }
-    cancelSpeech();
+  if (!ttsSupported()) return Promise.resolve('unsupported');
+  cancelSpeech();
+  // Android fills the voice list late: if a specific voice was chosen, wait for the
+  // list first so every tab speaks with the SAME voice instead of a fallback.
+  const ready = (opts && opts.voiceName && !voices.length) ? whenVoicesReady(1200) : Promise.resolve();
+  return ready.then(function () { return new Promise(function (resolve) {
     const u = new window.SpeechSynthesisUtterance(String(text));
     const v = pickVoice(lang, opts && opts.voiceName);
     if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = lang; }
@@ -137,7 +140,7 @@ export function speakAsync(text, opts) {
       if (settled) return;
       try { window.speechSynthesis.speak(u); } catch (e) { done('error'); }
     }, 60);
-  });
+  }); });
 }
 
 /* ---------- microphone + recorder ---------- */

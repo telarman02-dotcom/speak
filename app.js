@@ -115,12 +115,17 @@ function wipeTemp() { runCleanups(); audio.releaseAll(); }
 
 /* ===================== toasts, notices, banners ===================== */
 
+const toastHistory = [];   // recent messages, shown in the Shadow tab's dropdown
 function toast(msg, ms) {
-  const t = h('div', { class: 'toast', role: 'status' }, String(msg));
+  const text = String(msg);
+  toastHistory.unshift({ text: text, at: Date.now() });
+  if (toastHistory.length > 40) toastHistory.pop();
+  const t = h('div', { class: 'toast', role: 'status' }, text);
   els.toastRoot.appendChild(t);
   while (els.toastRoot.childElementCount > 3) els.toastRoot.removeChild(els.toastRoot.firstChild);
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, ms || 2600);
 }
+function getToasts() { return toastHistory.slice(); }
 
 function showNotice(text) {
   clear(els.notice);
@@ -203,15 +208,8 @@ function confirmSheet(opts) {
   });
 }
 
-/* ===================== session control ===================== */
-
-function showResumeBar() {
-  clear(els.resumeBar);
-  append(els.resumeBar,
-    h('span', {}, 'Paused'),
-    h('button', { class: 'btn btn-primary btn-sm', type: 'button', on: { click: resumeSession } }, 'Tap to Resume'));
-  els.resumeBar.hidden = false;
-}
+/* ===================== session control =====================
+   No separate top resume bar: the module's own Pause button toggles to Resume. */
 
 function enterSession(handlers) {
   if (sessionState.active) exitSession();
@@ -228,7 +226,6 @@ function exitSession() {
   sessionState = { active: false, paused: false, handlers: null, layer: null };
   nav.remove(layer);
   document.body.classList.remove('focus');
-  els.resumeBar.hidden = true;
   releaseWake();
 }
 
@@ -237,13 +234,11 @@ function pauseSession(reason) {
   sessionState.paused = true;
   try { if (sessionState.handlers.pause) sessionState.handlers.pause(reason); } catch (e) { console.error(e); }
   releaseWake();
-  showResumeBar();
 }
 
 function resumeSession() {
   if (!sessionState.active || !sessionState.paused) return;
   sessionState.paused = false;
-  els.resumeBar.hidden = true;
   acquireWake();
   try { if (sessionState.handlers.resume) sessionState.handlers.resume(); } catch (e) { console.error(e); }
 }
@@ -265,64 +260,17 @@ function downloadText(filename, text) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
 }
 
-function sliderFillWidth(value, min, max) {
-  const t = (value - min) / (max - min);
-  return 'calc(' + (t * 100).toFixed(2) + '% + ' + ((0.5 - t) * 18).toFixed(2) + 'px)';
-}
-
 function themeAPI() {
   // theme.js always loads first, but never let the UI hard-crash if it did not
-  return window.DictionTheme || { get: function () { return 'system'; }, set: function () {} };
-}
-
-function buildThemePill(onChange) {
-  const T = themeAPI();
-  const current = T.get();
-  const pill = h('div', { class: 'theme-pill', role: 'group', 'aria-label': 'Theme' });
-  [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].forEach(function (entry) {
-    const mode = entry[0];
-    const active = current === mode;
-    const btn = h('button', {
-      class: 'theme-opt' + (active ? ' is-active' : ''), type: 'button', 'data-set': mode, title: entry[1],
-      'aria-label': entry[1] + ' theme',
-      'aria-pressed': String(active),
-      on: { click: function () {
-        T.set(mode);
-        pill.querySelectorAll('.theme-opt').forEach(function (el) {
-          const on = el.getAttribute('data-set') === mode;
-          el.classList.toggle('is-active', on);
-          el.setAttribute('aria-pressed', String(on));
-        });
-        if (onChange) onChange(mode);
-      } }
-    });
-    if (mode === 'system') btn.appendChild(icon('monitor', { size: 16 }));
-    else if (mode === 'light') btn.appendChild(icon('sun', { size: 16 }));
-    else btn.appendChild(icon('moon', { size: 16 }));
-    pill.appendChild(btn);
-  });
-  return pill;
+  return window.DictionTheme || {
+    get: function () { return 'system'; },
+    resolve: function (m) { return m === 'dark' ? 'dark' : 'light'; },
+    set: function () {},
+    toggle: function () {}
+  };
 }
 
 function openSettings() {
-  const MIN = 18, MAX = 32;
-  const user = auth.currentUser();
-  const configured = auth.authConfigured();
-
-  const valueEl = h('span', { class: 'tabular', style: { fontSize: '13px', fontWeight: '700' } }, settings.fontSize + 'px');
-  const range = h('input', { type: 'range', min: String(MIN), max: String(MAX), step: '1', value: String(settings.fontSize), 'aria-label': 'Default teleprompter font size' });
-  const fill = h('div', { class: 'slider-fill' });
-  fill.style.width = sliderFillWidth(settings.fontSize, MIN, MAX);
-  range.addEventListener('input', function () {
-    const v = Number(range.value);
-    valueEl.textContent = v + 'px';
-    fill.style.width = sliderFillWidth(v, MIN, MAX);
-    applySettings({ fontSize: v });
-  });
-  range.addEventListener('change', async function () {
-    try { await storage.saveSettings({ fontSize: Number(range.value) }); } catch (e) { toast(e.message); }
-  });
-
   const homophones = h('button', { class: 'row-switch', type: 'button', role: 'switch', 'aria-checked': String(settings.acceptHomophones) },
     h('span', {}, 'Accept homophones'),
     h('span', { class: 'switch', 'aria-hidden': 'true' }, h('span', { class: 'switch-knob' })));
@@ -375,37 +323,22 @@ function openSettings() {
 
   const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
   let installNode = null;
-  if (!standalone) {
-    if (deferredInstall) {
-      installNode = h('button', { class: 'btn btn-sm', type: 'button', on: { click: async function () {
-        try { deferredInstall.prompt(); await deferredInstall.userChoice; } catch (e) { /* ignore */ }
-        deferredInstall = null;
-        if (installNode) installNode.hidden = true;
-      } } }, 'Install App');
-    } else {
-      installNode = h('p', { class: 'footnote', style: { margin: '0' } }, 'Install: Chrome menu > Add to Home screen');
-    }
+  if (!standalone && deferredInstall) {
+    installNode = h('button', { class: 'btn btn-sm btn-block', type: 'button', on: { click: async function () {
+      try { deferredInstall.prompt(); await deferredInstall.userChoice; } catch (e) { /* ignore */ }
+      deferredInstall = null;
+      if (installNode) installNode.hidden = true;
+    } } }, 'Install App');
   }
 
   const body = h('div', { class: 'stack', style: { gap: '16px' } },
-    h('div', { class: 'stack', style: { gap: '8px' } },
-      h('span', { class: 'caps' }, 'Theme'),
-      buildThemePill()),
-    h('div', {},
-      h('div', { class: 'row between' }, h('span', { class: 'caps' }, 'Default teleprompter font'), valueEl),
-      h('div', { class: 'slider' }, h('div', { class: 'slider-track' }), fill, range)),
     homophones,
-    h('div', { class: 'stack', style: { gap: '8px' } },
-      h('span', { class: 'caps' }, 'Backup'),
-      h('div', { class: 'row' }, exportBtn, importBtn)),
+    h('div', { class: 'row' }, exportBtn, importBtn),
     fileInput,
-    h('div', { class: 'stack', style: { gap: '8px' } },
-      h('span', { class: 'caps' }, 'Account'),
-      h('p', { class: 'footnote', style: { margin: '0' } }, (user ? user.email : 'Not signed in') +
-        (configured ? '' : '  ·  Demo mode (local)')),
-      logoutBtn),
     installNode,
-    h('p', { class: 'footnote', style: { margin: '0' } }, 'Diction ' + APP_VERSION + (storage.isPersistent() ? '' : ' - storage blocked, data is not saved')));
+    logoutBtn,
+    h('p', { class: 'footnote', style: { margin: '0', textAlign: 'center' } },
+      'Diction ' + APP_VERSION + (storage.isPersistent() ? '' : ' - storage blocked, data is not saved')));
   return openSheet({ title: 'Settings', body: body });
 }
 
@@ -425,11 +358,22 @@ function loadCss(href) {
 
 function setTitle(text) { els.screenTitle.textContent = text; document.title = text + ' - Diction'; }
 
-/* Modules set their own actions; the settings gear is always appended last. */
+/* Modules set their own actions; then the theme toggle, then the settings gear (always last). */
 let settingsGear = null;
+let themeToggleBtn = null;
 function setActions(nodes) {
   clear(els.topActions);
   append(els.topActions, nodes || []);
+  if (!themeToggleBtn) {
+    const sunIcon = icon('sun', { size: 20, stroke: 1.6 }); sunIcon.classList.add('i-sun');
+    const moonIcon = icon('moon', { size: 20, stroke: 1.6 }); moonIcon.classList.add('i-moon');
+    themeToggleBtn = h('button', {
+      class: 'icon-btn theme-toggle', type: 'button', 'aria-label': 'Switch theme',
+      title: 'Switch theme',
+      on: { click: function () { themeAPI().toggle(); } }
+    }, sunIcon, moonIcon);
+  }
+  append(els.topActions, themeToggleBtn);
   if (!settingsGear) {
     settingsGear = h('button', {
       class: 'icon-btn', type: 'button', 'aria-label': 'Settings',
@@ -521,9 +465,11 @@ const ui = {
     enter: enterSession,
     exit: exitSession,
     pause: function () { pauseSession('button'); },
+    resume: function () { resumeSession(); },
     isActive: function () { return sessionState.active; },
     isPaused: function () { return sessionState.paused; }
-  }
+  },
+  getToasts: getToasts
 };
 
 const ctx = {
@@ -563,9 +509,6 @@ function bindLogin() {
   const peek = document.getElementById('loginPeek');
   const errEl = document.getElementById('loginError');
   const submit = document.getElementById('loginSubmit');
-  const note = document.getElementById('loginModeNote');
-
-  if (!auth.authConfigured() && note) note.hidden = false;
 
   peek.addEventListener('click', function () {
     const showing = passInput.type === 'text';
@@ -573,15 +516,8 @@ function bindLogin() {
     peek.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
   });
 
-  const T = themeAPI();
   const themeBtn = document.getElementById('loginTheme');
-  themeBtn.addEventListener('click', function () {
-    const order = ['system', 'light', 'dark'];
-    const next = order[(order.indexOf(T.get()) + 1) % order.length];
-    T.set(next);
-  });
-  // paint initial active state (also syncs the pill visuals after DOM ready)
-  T.set(T.get());
+  themeBtn.addEventListener('click', function () { themeAPI().toggle(); });
 
   function showError(msg) {
     errEl.textContent = msg;

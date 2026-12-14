@@ -132,10 +132,30 @@ function renderSessions(body) {
     // rotate chevron to point left-ish (detail affordance)
     row.lastChild.style.transform = 'rotate(-90deg)';
     row.lastChild.style.opacity = '0.5';
-    list.appendChild(row);
+
+    const del = h('button', { class: 'icon-btn log-del', type: 'button', 'aria-label': 'Delete session' }, icon('trash', { size: 16 }));
+    del.addEventListener('click', async function (e) {
+      e.stopPropagation();
+      const ok = await C.ui.confirm({
+        title: 'Delete this session?',
+        message: 'Streak and totals stay the same; only this entry is removed.',
+        confirmLabel: 'Delete', danger: true
+      });
+      if (!ok) return;
+      try {
+        await C.storage.deleteSession(s.id);
+        C.ui.toast('Session deleted');
+        await load();
+        render();
+      } catch (err) { C.ui.toast('Could not delete.'); }
+    });
+
+    list.appendChild(h('div', { class: 'log-item' }, row, del));
   });
   body.appendChild(list);
 }
+
+function hearVoice() { return (stats && stats.voiceName) || ''; }
 
 function openSession(s) {
   const statRow = h('div', { class: 'stat-strip read-stats' },
@@ -162,7 +182,7 @@ function openSession(s) {
         class: 'chip', type: 'button', 'aria-label': 'Hear the word ' + w,
         on: { click: function () {
           import('./speech.js').then(function (sp) {
-            sp.speakAsync(w, { rate: 0.7 });
+            sp.speakAsync(w, { rate: 0.7, voiceName: hearVoice() });
           });
         } }
       }, w));
@@ -242,7 +262,7 @@ function wordRow(w) {
   const hear = h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Hear ' + w.word,
     on: { click: function (e) {
       e.stopPropagation();
-      import('./speech.js').then(function (sp) { sp.speakAsync(w.word, { rate: 0.7 }); });
+      import('./speech.js').then(function (sp) { sp.speakAsync(w.word, { rate: 0.7, voiceName: hearVoice() }); });
     } } }, icon('volume', { size: 18 }));
 
   const masterBtn = h('button', {

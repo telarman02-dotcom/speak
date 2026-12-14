@@ -131,13 +131,9 @@
   margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--bad);
   text-align: center;
 }
-.login-hint { margin: -2px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
-.login-note { margin: 0; font-size: 11px; color: var(--muted); text-align: center; }
-
 /* entrance stagger */
 .login.is-in .login-hero { animation: login-up 0.55s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
 .login.is-in .login-form { animation: login-up 0.55s 0.12s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
-.login.is-in .login-foot { animation: login-up 0.55s 0.22s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
 .login.is-in .sticker { animation: sticker-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both, sticker-float 4.5s 0.5s ease-in-out infinite; }
 .login.is-in .sticker-mic    { animation-delay: 0.25s, 0.75s; }
 .login.is-in .sticker-bubble { animation-delay: 0.32s, 0.82s; }
@@ -147,16 +143,7 @@
 @keyframes login-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes sticker-pop { from { opacity: 0; scale: 0.4; } to { opacity: 1; scale: 1; } }
 
-.login-foot {
-  position: relative; z-index: 1;
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-  font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--muted);
-}
-.dotsep { opacity: 0.5; }
-
 @media (prefers-reduced-motion: reduce) {
-  .login.is-in .login-hero, .login.is-in .login-form, .login.is-in .login-foot,
+  .login.is-in .login-hero, .login.is-in .login-form,
   .login.is-in .sticker, .sticker { animation: none !important; opacity: 1; }
 }

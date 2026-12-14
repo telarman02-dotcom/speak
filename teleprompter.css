@@ -43,6 +43,18 @@
 .reading .tok.green { color: var(--ok); }
 .reading .tok.red { color: var(--bad); text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .reading .tok.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+/* session uses the same rolling 2-line window around the word being read */
+.read-scroll.reading .tok {
+  transition: color 0.35s ease, opacity 0.35s ease, filter 0.35s ease;
+}
+.read-scroll.reading .tok:not(.lit) {
+  opacity: 0.5;
+  filter: blur(2.5px);
+}
+.read-scroll.reading .tok.lit {
+  opacity: 1;
+  filter: none;
+}
 
 .read-bar {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
