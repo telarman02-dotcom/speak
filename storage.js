@@ -44,7 +44,7 @@ const ls = (function () {
 
 const DEFAULT_STATS = {
   schemaVersion: 1, currentStreak: 0, longestStreak: 0, lastPracticeDate: '',
-  totalSessions: 0, fontSize: 25, acceptHomophones: true, voiceName: ''
+  totalSessions: 0, fontSize: 20, acceptHomophones: true, voiceName: ''
 };
 
 let mem = null;

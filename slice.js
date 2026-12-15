@@ -281,18 +281,25 @@ function renderStage() {
   const pillText = h('span', {}, 'Listening');
   const pill = h('span', { class: 'status-pill', 'data-state': 'listening', role: 'status' }, dot, pillText);
   const pauseBtn = h('button', { class: 'btn', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 18 }), 'Pause');
-  // proper stats bar: value over label, three cells with dividers
-  const cutVal = h('span', { class: 'sb-value tabular' }, '0/15');
-  const missVal = h('span', { class: 'sb-value tabular' }, '0');
-  const streakVal = h('span', { class: 'sb-value tabular' }, '0');
+  // values are separate spans so labels/values/separators can be spaced with CSS
+  const cutVal = h('span', { class: 'slice-stat-v tabular' }, '0/15');
+  const missVal = h('span', { class: 'slice-stat-v tabular' }, '0');
+  const streakVal = h('span', { class: 'slice-stat-v tabular' }, '0');
   const count = h('div', { class: 'slice-count', 'aria-live': 'polite' }, '');
   const stage = h('div', { class: 'slice-stage' }, count);
   // red Finish — same dock style as Shadow's Stop
   const finishBtn = h('button', { class: 'btn btn-danger', type: 'button', on: { click: function () { endRound(true); } } }, icon('stop', { size: 18 }), 'Finish');
 
-  // stats live in a pill beside Listening, sized like that pill
+  // stats pill beside Listening — segments + CSS gaps (never rely on raw string spaces)
+  function statSeg(label, val) {
+    return h('span', { class: 'slice-stat' }, h('span', { class: 'slice-stat-k' }, label), val);
+  }
   const statsPill = h('span', { class: 'slice-stats-pill tabular' },
-    'Cut ', cutVal, ' \u00b7 Missed ', missVal, ' \u00b7 Streak ', streakVal);
+    statSeg('Cut', cutVal),
+    h('span', { class: 'slice-stat-sep' }, '\u00b7'),
+    statSeg('Missed', missVal),
+    h('span', { class: 'slice-stat-sep' }, '\u00b7'),
+    statSeg('Streak', streakVal));
 
   root.appendChild(h('div', { class: 'slice-screen' },
     h('div', { class: 'slice-bar' }, pill, statsPill),

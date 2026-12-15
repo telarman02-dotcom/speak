@@ -227,9 +227,8 @@ function openAddText() {
   sheet = C.ui.openSheet({
     title: 'Add text to read',
     body: h('div', { class: 'stack', style: { gap: '16px' } },
-      h('div', { class: 'field' }, h('span', { class: 'caps' }, 'Title'), title),
-      h('div', { class: 'field' }, h('span', { class: 'caps' }, 'Text'), text, pasteBtn),
-      h('p', { class: 'footnote', style: { margin: '0' } }, 'Long texts are split into parts of about 100-150 words, at sentence ends.')),
+      title,
+      h('div', { class: 'stack', style: { gap: '8px' } }, text, pasteBtn)),
     footer: [saveBtn]
   });
 }

@@ -680,9 +680,8 @@ function openAddText() {
   sheet = C.ui.openSheet({
     title: 'Add practice text',
     body: h('div', { class: 'stack', style: { gap: '16px' } },
-      h('div', { class: 'field' }, h('span', { class: 'caps' }, 'Title'), title),
-      h('div', { class: 'field' }, h('span', { class: 'caps' }, 'Text'), text, pasteBtn),
-      h('p', { class: 'footnote', style: { margin: '0' } }, 'Long texts are split into parts of about 100-150 words, at sentence ends.')),
+      title,
+      h('div', { class: 'stack', style: { gap: '8px' } }, text, pasteBtn)),
     footer: [saveBtn]
   });
 }
@@ -702,28 +701,33 @@ async function openVoicePicker() {
   const sheetRef = { api: null };
 
   function addRow(label, detail, value) {
-    const selectBtn = h('button', { class: 'voice-option', type: 'button', 'aria-pressed': String(voiceName === value) },
+    const selected = voiceName === value;
+    const selectBtn = h('button', { class: 'voice-option', type: 'button', 'aria-pressed': String(selected) },
       h('span', { class: 'voice-option-text' }, h('span', { class: 'voice-option-name' }, label), h('span', { class: 'voice-option-meta' }, detail)),
-      voiceName === value ? icon('check', { size: 18 }) : null);
+      selected ? icon('check', { size: 18 }) : null);
     selectBtn.addEventListener('click', async function () {
       voiceName = value;
       try { await C.storage.saveSettings({ voiceName: value }); } catch (e) { C.ui.toast((e && e.message) || 'Could not save the voice.'); }
       if (sheetRef.api) sheetRef.api.close();
       renderIdle();
     });
-    const testBtn = h('button', { class: 'icon-btn boxed', type: 'button', 'aria-label': 'Test ' + label, on: { click: function () {
+    const testBtn = h('button', { class: 'voice-preview', type: 'button', 'aria-label': 'Preview ' + label, title: 'Preview', on: { click: function () {
       speakAsync('Hello. This is how I sound when I read your sentences.', { rate: speed, voiceName: value });
     } } }, icon('volume', { size: 20 }));
-    list.appendChild(h('div', { class: 'voice-line' }, selectBtn, testBtn));
+    list.appendChild(h('div', { class: 'voice-line' + (selected ? ' is-selected' : '') }, selectBtn, testBtn));
   }
 
   addRow('Automatic', onlineFound ? 'Clearest online voice' : 'Best voice on this phone', '');
   voices.forEach(function (v) { addRow(v.name, v.lang + (v.local ? ' - on this phone, works offline' : ' - online, clearer'), v.name); });
 
   const body = h('div', { class: 'stack', style: { gap: '16px' } },
-    h('p', { class: 'footnote', style: { margin: '0' } }, onlineFound
-      ? 'Online voices need internet and usually sound clearer. Tap the speaker to hear a voice, tap the name to use it.'
-      : 'Tap the speaker to hear a voice, tap the name to use it. For clearer voices: Android Settings > search "Text-to-speech output" > Speech Services by Google > install the English voices, then reopen Diction.'),
+    h('div', { class: 'voice-help' },
+      h('p', { class: 'voice-help-lead' }, 'Tap the speaker to hear a voice, tap the name to use it.'),
+      onlineFound
+        ? h('p', { class: 'voice-help-note' }, 'Online voices need internet and usually sound clearer.')
+        : h('p', { class: 'voice-help-note' },
+            h('strong', {}, 'For clearer voices (Android): '),
+            'Settings \u2192 search "Text-to-speech output" \u2192 Speech Services by Google \u2192 install the English voices \u2192 reopen Diction.')),
     list);
   sheetRef.api = C.ui.openSheet({ title: 'Choose voice', body: body, onClose: function () { cancelSpeech(); } });
 }

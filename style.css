@@ -184,12 +184,13 @@ button { cursor: pointer; }
   position: relative;
   display: flex;
   justify-content: center;
-  padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+  /* symmetric inside the white pill: 8px above the tabs, 8px below them (safe-area split evenly) */
+  padding: 8px 14px calc(16px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, var(--canvas) 62%, transparent);
 }
 .tabbar::before {
   content: "";
-  position: absolute; inset: 0 14px calc(14px + env(safe-area-inset-bottom));
+  position: absolute; inset: 0 14px calc(8px + env(safe-area-inset-bottom));
   background: var(--canvas);
   border: 1px solid var(--line);
   border-radius: 999px;
