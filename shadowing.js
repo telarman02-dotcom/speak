@@ -95,10 +95,7 @@ export async function mount(container, ctx) {
   h = utils.h; icon = utils.icon; clear = utils.clear; append = utils.append;
   offCleanup = ctx.ui.registerCleanup(releaseResult);
   ctx.ui.setTitle('Shadow');
-  ctx.ui.setActions([
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add practice text', on: { click: openAddText } }, icon('plus', { size: 22 })),
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Messages', title: 'Messages', on: { click: openMessages } }, icon('list', { size: 20 }))
-  ]);
+  ctx.ui.setActions([plusBtn()]);
   try { voiceName = (await ctx.storage.getStats()).voiceName || ''; } catch (e) { voiceName = ''; }
   await loadTopics();
   renderIdle();
@@ -115,6 +112,11 @@ export function unmount() {
 
 /* ===================== topics ===================== */
 
+/** Topbar [+] — app.js appends the theme toggle and the settings gear after it. */
+function plusBtn() {
+  return h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add practice text', on: { click: openAddText } }, icon('plus', { size: 22 }));
+}
+
 async function loadTopics() {
   const starter = C.starter.shadowingTopics.map(function (t) { return { id: t.id, title: t.title, sentences: t.sentences.slice(), user: false }; });
   let mine = [];
@@ -124,7 +126,8 @@ async function loadTopics() {
       return { id: p.id, title: p.title, sentences: shorten(p.sentences && p.sentences.length ? p.sentences : utils.splitSentences(p.text)), user: true };
     }).filter(function (t) { return t.sentences.length > 0; });
   } catch (e) { C.ui.toast('Could not load your saved texts.'); }
-  topics = starter.concat(mine);
+  // your own texts first, the built-in topics below them
+  topics = mine.concat(starter);
   if (!topics.some(function (t) { return t.id === selectedId; })) selectedId = topics[0].id;
 }
 
@@ -139,13 +142,9 @@ function renderIdle() {
   clear(root);
   const topic = currentTopic();
 
-  const pills = h('div', { class: 'pill-row', role: 'group', 'aria-label': 'Topics' });
-  topics.forEach(function (t) {
-    pills.appendChild(h('button', {
-      class: 'pill', type: 'button', 'aria-pressed': String(t.id === topic.id),
-      on: { click: function () { selectedId = t.id; renderIdle(); } }
-    }, t.title));
-  });
+  // Read-style dropdown: tap to open the full list (your texts first, starters below)
+  const select = h('button', { class: 'read-select', type: 'button', 'aria-haspopup': 'dialog', on: { click: openTopicPicker } },
+    h('span', { class: 'read-select-title' }, topic.title), icon('chevronDown', { size: 18 }));
 
   const lines = h('div', { class: 'shadow-lines' });
   topic.sentences.slice(0, 3).forEach(function (s, i) { lines.appendChild(h('p', { class: 'shadow-line' }, (i + 1) + '. ' + s)); });
@@ -176,9 +175,30 @@ function renderIdle() {
   if (!topic.sentences.length) startBtn.disabled = true;
 
   root.appendChild(h('div', { class: 'shadow-screen' },
-    pills,
+    select,
     h('div', { class: 'shadow-body' }, card),
     h('div', { class: 'dock' }, startBtn)));
+}
+
+function openTopicPicker() {
+  const list = h('div', { class: 'stack', style: { gap: '8px' } });
+  let sheet = null;
+  function group(label, rows) {
+    if (!rows.length) return;
+    list.appendChild(h('span', { class: 'caps' }, label));
+    rows.forEach(function (t) {
+      const btn = h('button', { class: 'voice-option', type: 'button', 'aria-pressed': String(t.id === selectedId) },
+        h('span', { class: 'voice-option-text' },
+          h('span', { class: 'voice-option-name' }, t.title),
+          h('span', { class: 'voice-option-meta' }, t.sentences.length + (t.sentences.length === 1 ? ' sentence' : ' sentences'))),
+        t.id === selectedId ? icon('check', { size: 18 }) : null);
+      btn.addEventListener('click', function () { selectedId = t.id; sheet.close(); renderIdle(); });
+      list.appendChild(btn);
+    });
+  }
+  group('My texts', topics.filter(function (t) { return t.user; }));
+  group('Starter topics', topics.filter(function (t) { return !t.user; }));
+  sheet = C.ui.openSheet({ title: 'Choose topic', body: list });
 }
 
 /* ===================== session ===================== */
@@ -217,16 +237,20 @@ async function startSession(btn) {
 
 function renderActive() {
   clear(root);
-  // battery-style progress: how much of the set is done
-  const battFill = h('span', { class: 'batt-fill' });
-  const battPct = h('span', { class: 'batt-pct tabular' }, '0%');
-  const counter = h('span', { class: 'batt-count' }, '');
+  const counter = h('span', { class: 'count-label tabular' }, '');
   const dot = h('span', { class: 'dot' });
   const pillText = h('span', {}, '');
   const pill = h('span', { class: 'status-pill', 'data-state': 'idle' }, dot, pillText);
   const sentence = h('p', { class: 'char-sentence', 'aria-live': 'polite' });
   const phaseText = h('p', { class: 'you-hint' }, '');
-  const turnFill = h('div', { class: 'turn-fill' });
+  // compact waveform: bars light up with YOUR voice while you speak (theme colours only)
+  const waveBars = [];
+  const wave = h('div', { class: 'wave', 'aria-hidden': 'true' });
+  for (let i = 0; i < 36; i++) {
+    const bar = h('span', {});
+    waveBars.push(bar);
+    wave.appendChild(bar);
+  }
 
   const pauseBtn = h('button', { class: 'btn', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 18 }), 'Pause');
   const stopBtn = h('button', { class: 'btn btn-danger', type: 'button', on: { click: stopEarly } }, icon('stop', { size: 18 }), 'Stop');
@@ -239,65 +263,135 @@ function renderActive() {
     h('div', { class: 'speaker-head' }, icon('mic', { size: 15 }), h('span', {}, 'You')),
     h('div', { class: 'you-body' },
       phaseText,
-      h('div', { class: 'turn-bar', 'aria-hidden': 'true' }, turnFill)));
+      wave));
 
   root.appendChild(h('div', { class: 'shadow-active' },
-    h('div', { class: 'batt-row' },
-      h('span', { class: 'battery', 'aria-hidden': 'true' }, battFill),
-      battPct,
-      counter),
+    h('div', { class: 'count-row' }, counter),
     h('div', { class: 'shadow-meta' }, pill),
     h('div', { class: 'shadow-stage' }, charCard, youCard),
     h('div', { class: 'dock shadow-dock' }, pauseBtn, stopBtn)));
   S.ui = {
-    battFill: battFill, battPct: battPct, counter: counter,
+    counter: counter,
     pill: pill, pillText: pillText,
-    sentence: sentence, phaseText: phaseText, turnFill: turnFill,
+    sentence: sentence, phaseText: phaseText,
+    wave: wave, waveBars: waveBars,
     charCard: charCard, youCard: youCard, pauseBtn: pauseBtn,
-    wordEls: []
+    wordEls: [], wordStarts: []
   };
+  setWaveIdle();
 }
 
 function showSentence(i) {
   const u = S.ui;
   const total = S.sentences.length;
-  const pct = Math.round((i + 1) / total * 100);
-  u.battFill.style.width = pct + '%';
-  u.battPct.textContent = pct + '%';
   u.counter.textContent = 'Sentence ' + (i + 1) + ' of ' + total;
   // split into word spans so the sentence can light up word-by-word while the voice speaks
   clear(u.sentence);
   u.wordEls = [];
+  u.wordStarts = [];
+  let pos = 0;
   String(S.sentences[i]).split(/(\s+)/).forEach(function (part) {
     if (!part) return;
-    if (/^\s+$/.test(part)) u.sentence.appendChild(document.createTextNode(part));
+    if (/^\s+$/.test(part)) { u.sentence.appendChild(document.createTextNode(part)); pos += part.length; }
     else {
+      u.wordStarts.push(pos);
       const sp = h('span', { class: 'kw' }, part);
       u.sentence.appendChild(sp);
       u.wordEls.push(sp);
+      pos += part.length;
     }
   });
-  u.turnFill.style.width = '0%';
+  setWaveIdle();
 }
 
-/* approximate karaoke while TTS plays (no word-boundary events on mobile) */
+/* ===================== karaoke + waveform =====================
+ * Karaoke follows the TTS through word-boundary events when the engine sends them,
+ * and only runs the old estimate timer until the first boundary arrives.
+ * The waveform visualises YOUR mic level while you speak (Web Audio analyser). */
+
 let karaokeTimer = null;
+let karaokeByBoundary = false;
+
 function startKaraoke(rate) {
   stopKaraoke();
   if (!S || !S.ui || !S.ui.wordEls.length) return;
   const els2 = S.ui.wordEls;
+  const starts = S.ui.wordStarts || [];
+  karaokeByBoundary = false;
+  const highlight = function (idx) {
+    if (!S || !S.ui) return;
+    els2.forEach(function (el, k) { el.classList.toggle('is-now', k === idx); });
+  };
+  // fallback: only used until the first boundary event shows up (or if none ever do)
   const est = Math.max(900, els2.length * 340 / (rate || 1));
   const t0 = performance.now();
   karaokeTimer = setInterval(function () {
     if (!S || !S.ui) { stopKaraoke(); return; }
+    if (karaokeByBoundary) return;                 // the voice's own timing drives us now
     const idx = Math.min(els2.length - 1, Math.floor((performance.now() - t0) / est * els2.length));
-    els2.forEach(function (el, k) { el.classList.toggle('is-now', k === idx); });
+    highlight(idx);
   }, 70);
+  // boundary callback handed to speakAsync
+  S.onWord = function (charIndex) {
+    if (!S || !S.ui) return;
+    karaokeByBoundary = true;
+    let idx = 0;
+    for (let k = 0; k < starts.length; k++) if (charIndex >= starts[k]) idx = k;
+    highlight(idx);
+  };
 }
 function stopKaraoke() {
   if (karaokeTimer) { clearInterval(karaokeTimer); karaokeTimer = null; }
+  karaokeByBoundary = false;
+  if (S) S.onWord = null;
   const u = S && S.ui;
   if (u && u.wordEls) u.wordEls.forEach(function (el) { el.classList.remove('is-now'); });
+}
+
+/* flat waveform at rest — bars come alive from the mic analyser during your turn */
+function setWaveIdle() {
+  const u = S && S.ui;
+  if (!u || !u.waveBars) return;
+  u.wave.classList.remove('is-live');
+  u.waveBars.forEach(function (b) { b.style.transform = 'scaleY(0.12)'; });
+}
+
+let waveRaf = 0;
+function startWave(stream) {
+  stopWave();
+  const u = S && S.ui;
+  if (!u || !stream) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const actx = new AC();
+    if (actx.state === 'suspended') actx.resume();
+    const src = actx.createMediaStreamSource(stream);
+    const analyser = actx.createAnalyser();
+    analyser.fftSize = 64;
+    src.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    S.waveAudio = { actx: actx };
+    u.wave.classList.add('is-live');
+    const loop = function () {
+      if (!S || !S.ui || !S.waveAudio) return;
+      analyser.getByteFrequencyData(data);
+      const bars = S.ui.waveBars;
+      const n = bars.length;
+      for (let i = 0; i < n; i++) {
+        const v = data[Math.min(data.length - 1, Math.floor(i * data.length / n))] / 255;
+        bars[i].style.transform = 'scaleY(' + (0.12 + v * 0.88).toFixed(3) + ')';
+      }
+      waveRaf = requestAnimationFrame(loop);
+    };
+    waveRaf = requestAnimationFrame(loop);
+  } catch (e) { /* waveform is a nicety — never block the turn */ }
+}
+
+function stopWave() {
+  if (waveRaf) { cancelAnimationFrame(waveRaf); waveRaf = 0; }
+  if (S && S.waveAudio) { try { S.waveAudio.actx.close(); } catch (e) { /* ignore */ } S.waveAudio = null; }
+  setWaveIdle();
 }
 
 function setPauseBtn(paused) {
@@ -326,7 +420,7 @@ function setPhase(phase) {
   u.phaseText.textContent = m[2];
   u.charCard.classList.toggle('is-active', phase === 'listen');
   u.youCard.classList.toggle('is-active', phase === 'turn');
-  if (phase !== 'turn') u.turnFill.style.width = '0%';
+  if (phase !== 'turn') { stopWave(); }
 }
 
 async function runLoop(token, from) {
@@ -342,7 +436,10 @@ async function runLoop(token, from) {
     if (!isAlive(token)) return;
     const spokeAt = performance.now();
     startKaraoke(st.speed);
-    const res = await speakAsync(st.sentences[i], { rate: st.speed, voiceName: voiceName });
+    const res = await speakAsync(st.sentences[i], {
+      rate: st.speed, voiceName: voiceName,
+      onWord: function (ci) { if (S && S.onWord) S.onWord(ci); }   // karaoke follows the voice
+    });
     stopKaraoke();
     const spokeMs = res === 'ended' ? performance.now() - spokeAt : 0;
     if (!isAlive(token)) return;
@@ -380,20 +477,23 @@ async function yourTurn(i, token, spokeMs) {
   // Listen to the mic level so the turn can end as soon as you stop speaking.
   const gate = new EndOfSpeech({ silenceMs: TIMING.silenceMs, minSpeechMs: TIMING.minSpeechMs });
   const meter = stream ? watchLevel(stream, function (rms) { gate.push(rms, performance.now()); }, 50) : null;
+  if (stream) startWave(stream);                                   // live waveform while you speak
 
+  // End the turn the moment you stop: 0.85 s of quiet after your speech → next sentence.
+  // No fixed progress bar to wait for; the timer below only catches "never spoke at all".
   const t0 = performance.now();
   for (;;) {
     if (!isAlive(token)) break;                                  // paused/stopped: do not touch the UI again
     const now = performance.now();
     const el = now - t0;
-    if (st.ui) st.ui.turnFill.style.width = Math.min(100, el / turnMs * 100).toFixed(1) + '%';
     if (meter) {
       if (gate.shouldEnd(now)) break;                                  // you spoke, then went quiet
-      if (el >= turnMs && gate.silentFor(now, 400)) break;             // time is up and you are not speaking
+      if (el >= turnMs && gate.silentFor(now, 400)) break;             // you never spoke: time is up
       if (el >= hardCapMs) break;                                      // never wait forever
     } else if (el >= turnMs) break;                                    // no level meter: plain timer
     await sleep(40);
   }
+  stopWave();
   if (meter) meter.stop();
 
   // Close the mic completely before the next sentence is spoken (prevents Android's volume drop).
@@ -441,7 +541,7 @@ function hardStop() {
   if (!S) return;
   const st = S;
   st.ended = true; st.token++;
-  cancelSpeech(); abortRecording();
+  cancelSpeech(); stopKaraoke(); stopWave(); abortRecording();
   S = null;
   try { C.ui.session.exit(); } catch (e) { /* ignore */ }
 }
@@ -454,6 +554,7 @@ function endSession(early) {
   st.sw.pause();
   cancelSpeech();
   stopKaraoke();
+  stopWave();
   abortRecording();
   C.ui.session.exit();
   S = null;
@@ -648,31 +749,6 @@ function openAddText() {
       h('p', { class: 'footnote', style: { margin: '0' } }, 'Long texts are split into parts of about 100-150 words, at sentence ends.')),
     footer: [saveBtn]
   });
-}
-
-/* ===================== messages (toast history, Read-picker style dropdown) ===================== */
-
-function timeLabel(ts) {
-  const d = new Date(ts || 0);
-  let hh = d.getHours();
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const ap = hh >= 12 ? 'PM' : 'AM';
-  hh = hh % 12 || 12;
-  return hh + ':' + mm + ' ' + ap;
-}
-
-function openMessages() {
-  const items = (C.ui.getToasts ? C.ui.getToasts() : []).slice(0, 30);
-  const list = h('div', { class: 'stack', style: { gap: '4px' } });
-  if (!items.length) {
-    list.appendChild(h('p', { class: 'footnote', style: { margin: '0' } }, 'No messages yet.'));
-  }
-  items.forEach(function (m) {
-    list.appendChild(h('div', { class: 'msg-row' },
-      h('span', { class: 'msg-text' }, m.text),
-      h('span', { class: 'msg-time' }, timeLabel(m.at))));
-  });
-  C.ui.openSheet({ title: 'Messages', body: list });
 }
 
 /* ===================== voice picker ===================== */

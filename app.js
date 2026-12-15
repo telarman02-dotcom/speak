@@ -115,17 +115,12 @@ function wipeTemp() { runCleanups(); audio.releaseAll(); }
 
 /* ===================== toasts, notices, banners ===================== */
 
-const toastHistory = [];   // recent messages, shown in the Shadow tab's dropdown
 function toast(msg, ms) {
-  const text = String(msg);
-  toastHistory.unshift({ text: text, at: Date.now() });
-  if (toastHistory.length > 40) toastHistory.pop();
-  const t = h('div', { class: 'toast', role: 'status' }, text);
+  const t = h('div', { class: 'toast', role: 'status' }, String(msg));
   els.toastRoot.appendChild(t);
   while (els.toastRoot.childElementCount > 3) els.toastRoot.removeChild(els.toastRoot.firstChild);
   setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, ms || 2600);
 }
-function getToasts() { return toastHistory.slice(); }
 
 function showNotice(text) {
   clear(els.notice);
@@ -469,7 +464,6 @@ const ui = {
     isActive: function () { return sessionState.active; },
     isPaused: function () { return sessionState.paused; }
   },
-  getToasts: getToasts
 };
 
 const ctx = {

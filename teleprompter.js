@@ -47,6 +47,15 @@ export function unmount() {
 
 /* ===================== texts ===================== */
 
+/** Topbar [+] — app.js appends the theme toggle and the settings gear after it.
+ *  Mid-session it first abandons the running session so state never leaks. */
+function plusBtn() {
+  return h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add text', on: { click: function () {
+    if (S && !S.ended) hardStop();
+    openAddText();
+  } } }, icon('plus', { size: 22 }));
+}
+
 async function loadItems() {
   const starter = C.starter.teleprompterPassages.map(function (p) { return { id: p.id, title: p.title, text: p.text, user: false }; });
   let mine = [];
@@ -127,9 +136,7 @@ function renderIdle() {
   const tokens = utils.scriptTokens(item.text);
 
   C.ui.setTitle('Read');
-  C.ui.setActions([
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add text', on: { click: openAddText } }, icon('plus', { size: 22 }))
-  ]);
+  C.ui.setActions([plusBtn()]);
 
   const select = h('button', { class: 'read-select', type: 'button', 'aria-haspopup': 'dialog', on: { click: openPicker } },
     h('span', { class: 'read-select-title' }, item.title), icon('chevronDown', { size: 18 }));
@@ -180,8 +187,8 @@ function openPicker() {
       list.appendChild(btn);
     });
   }
-  group('Starter texts', items.filter(function (t) { return !t.user; }));
   group('My texts', items.filter(function (t) { return t.user; }));
+  group('Starter texts', items.filter(function (t) { return !t.user; }));
   sheet = C.ui.openSheet({ title: 'Choose text', body: list });
 }
 
@@ -274,7 +281,7 @@ function renderActive() {
     h('div', { class: 'read-bar' }, pill, pauseBtn),
     scroll,
     h('div', { class: 'dock' }, finishBtn)));
-  C.ui.setActions([]);
+  C.ui.setActions([plusBtn()]);
   S.spans = text.spans; S.scroll = scroll; S.ui = { pill: pill, pillText: pillText, pauseBtn: pauseBtn };
   // same rolling 2-line window, anchored to the word being read
   S.reveal = attachWordReveal(scroll, text.spans, function (top) {
@@ -434,14 +441,14 @@ function openResultSheet() {
   };
   const chips = h('div', { class: 'chip-row' });
   res.missed.forEach(function (count, word) {
-    chips.appendChild(h('button', {
+    const chip = h('button', {
       class: 'chip', type: 'button', 'aria-label': 'Hear the word ' + word,
-      on: { click: function () { speakAsync(word, { rate: 0.7, voiceName: voiceName }); } }
-    }, count > 1 ? word + ' x' + count : word));
+      on: { click: function () { utils.flashChip(chip); speakAsync(word, { rate: 0.7, voiceName: voiceName }); } }
+    }, count > 1 ? word + ' x' + count : word);
+    chips.appendChild(chip);
   });
   const missedBlock = res.missed.size
-    ? h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Missed words'), chips,
-        h('p', { class: 'footnote', style: { margin: '0' } }, 'Tap a word to hear it slowly.'))
+    ? h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Missed words'), chips)
     : h('p', { class: 'result-summary', style: { margin: '0' } }, 'No missed words.');
 
   const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Save Session');

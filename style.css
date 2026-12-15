@@ -326,6 +326,13 @@ body.focus .tabbar { display: none; }
   font-size: 13px; font-weight: 600; line-height: 1;
 }
 .chip[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--canvas); }
+/* tap feedback: a quick inverse flash so the press is unmistakable */
+.chip.is-tapped { animation: chip-tap 0.45s ease; }
+@keyframes chip-tap {
+  0% { background: var(--text); border-color: var(--text); color: var(--canvas); transform: scale(0.94); }
+  60% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
 .tag {
   display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px;
   border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface);

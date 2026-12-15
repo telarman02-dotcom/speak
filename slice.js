@@ -70,7 +70,8 @@ async function loadPacks() {
     const lists = await C.storage.getParagraphs('words');
     mine = lists.map(function (p) { return { id: p.id, title: p.title, words: utils.cleanWordList(p.text).words, kind: 'mine', createdAt: p.createdAt }; });
   } catch (e) { C.ui.toast('Could not load your word lists.'); }
-  packs = starter.concat([{ id: 'weak', title: 'My weak words', words: weak, kind: 'weak' }], mine);
+  // your own lists first, the built-in packs and the weak-words bank below them
+  packs = mine.concat(starter, [{ id: 'weak', title: 'My weak words', words: weak, kind: 'weak' }]);
   if (!packs.some(function (p) { return p.id === selectedId; })) selectedId = packs[0].id;
 }
 
@@ -96,18 +97,11 @@ function renderIdle() {
   const speed = SPEEDS[speedKey];
 
   C.ui.setTitle('Slice');
-  C.ui.setActions([
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add words', on: { click: openAddWords } }, icon('plus', { size: 22 }))
-  ]);
+  C.ui.setActions([plusBtn()]);
 
-  const pills = h('div', { class: 'pill-row', role: 'group', 'aria-label': 'Word lists' });
-  packs.forEach(function (p) {
-    const label = p.kind === 'weak' ? p.title + ' (' + p.words.length + ')' : p.title;
-    pills.appendChild(h('button', {
-      class: 'pill', type: 'button', 'aria-pressed': String(p.id === pack.id),
-      on: { click: function () { selectedId = p.id; renderIdle(); } }
-    }, label));
-  });
+  // Read-style dropdown: tap to open the list (your lists first, built-ins below)
+  const select = h('button', { class: 'read-select', type: 'button', 'aria-haspopup': 'dialog', on: { click: openPackPicker } },
+    h('span', { class: 'read-select-title' }, packLabel(pack)), icon('chevronDown', { size: 18 }));
 
   const preview = h('div', { class: 'chip-row' });
   pack.words.slice(0, 8).forEach(function (w) { preview.appendChild(h('span', { class: 'tag' }, w)); });
@@ -145,7 +139,38 @@ function renderIdle() {
   const note = listen ? null : h('p', { class: 'footnote slice-offline' },
     recognitionSupported() ? 'Internet required for Live Word Match' : 'Live Word Match is not supported in this browser.');
 
-  root.appendChild(h('div', { class: 'slice-screen' }, pills, h('div', { class: 'slice-body' }, card), h('div', { class: 'dock' }, note, startBtn)));
+  root.appendChild(h('div', { class: 'slice-screen' }, select, h('div', { class: 'slice-body' }, card), h('div', { class: 'dock' }, note, startBtn)));
+}
+
+/** Topbar [+] — app.js appends the theme toggle and the settings gear after it. */
+function plusBtn() {
+  return h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add words', on: { click: openAddWords } }, icon('plus', { size: 22 }));
+}
+
+function packLabel(p) {
+  return p.kind === 'weak' ? p.title + ' (' + p.words.length + ')' : p.title;
+}
+
+function openPackPicker() {
+  const list = h('div', { class: 'stack', style: { gap: '8px' } });
+  let sheet = null;
+  function group(label, rows) {
+    if (!rows.length) return;
+    list.appendChild(h('span', { class: 'caps' }, label));
+    rows.forEach(function (p) {
+      const btn = h('button', { class: 'voice-option', type: 'button', 'aria-pressed': String(p.id === selectedId) },
+        h('span', { class: 'voice-option-text' },
+          h('span', { class: 'voice-option-name' }, p.title),
+          h('span', { class: 'voice-option-meta' }, p.words.length + (p.words.length === 1 ? ' word' : ' words'))),
+        p.id === selectedId ? icon('check', { size: 18 }) : null);
+      btn.addEventListener('click', function () { selectedId = p.id; sheet.close(); renderIdle(); });
+      list.appendChild(btn);
+    });
+  }
+  group('My lists', packs.filter(function (p) { return p.kind === 'mine'; }));
+  group('Starter packs', packs.filter(function (p) { return p.kind === 'starter'; }));
+  group('Weak words', packs.filter(function (p) { return p.kind === 'weak'; }));
+  sheet = C.ui.openSheet({ title: 'Choose word list', body: list });
 }
 
 /* ===================== add words ===================== */
@@ -255,19 +280,27 @@ function renderStage() {
   const dot = h('span', { class: 'dot' });
   const pillText = h('span', {}, 'Listening');
   const pill = h('span', { class: 'status-pill', 'data-state': 'listening', role: 'status' }, dot, pillText);
-  const pauseBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 16 }), 'Pause');
-  const score = h('span', { class: 'slice-score tabular' }, '');
+  const pauseBtn = h('button', { class: 'btn', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 18 }), 'Pause');
+  // proper stats bar: value over label, three cells with dividers
+  const cutVal = h('span', { class: 'sb-value tabular' }, '0/15');
+  const missVal = h('span', { class: 'sb-value tabular' }, '0');
+  const streakVal = h('span', { class: 'sb-value tabular' }, '0');
   const count = h('div', { class: 'slice-count', 'aria-live': 'polite' }, '');
   const stage = h('div', { class: 'slice-stage' }, count);
-  const finishBtn = h('button', { class: 'btn btn-block', type: 'button', on: { click: function () { endRound(true); } } }, 'Finish');
+  const finishBtn = h('button', { class: 'btn', type: 'button', on: { click: function () { endRound(true); } } }, 'Finish');
+
+  const statsBar = h('div', { class: 'slice-stats-bar' },
+    h('div', { class: 'sb-cell' }, cutVal, h('span', { class: 'sb-label caps' }, 'Cut')),
+    h('div', { class: 'sb-cell' }, missVal, h('span', { class: 'sb-label caps' }, 'Missed')),
+    h('div', { class: 'sb-cell' }, streakVal, h('span', { class: 'sb-label caps' }, 'Streak')));
 
   root.appendChild(h('div', { class: 'slice-screen' },
-    h('div', { class: 'slice-bar' }, pill, pauseBtn),
-    h('div', { class: 'slice-hud' }, score),
+    h('div', { class: 'slice-bar' }, pill),
+    statsBar,
     stage,
-    h('div', { class: 'dock' }, finishBtn)));
-  C.ui.setActions([]);
-  S.ui = { pill: pill, pillText: pillText, score: score, stage: stage, count: count, pauseBtn: pauseBtn };
+    h('div', { class: 'dock slice-dock' }, pauseBtn, finishBtn)));
+  C.ui.setActions([plusBtn()]);
+  S.ui = { pill: pill, pillText: pillText, cutVal: cutVal, missVal: missVal, streakVal: streakVal, stage: stage, count: count, pauseBtn: pauseBtn };
   updateScore();
 }
 
@@ -291,7 +324,9 @@ function setStatus(state) {
 
 function updateScore() {
   if (!S || !S.ui) return;
-  S.ui.score.textContent = 'Cut ' + S.cuts.length + '/' + S.total + '   Missed ' + S.misses.size + '   Streak ' + S.streak;
+  S.ui.cutVal.textContent = S.cuts.length + '/' + S.total;
+  S.ui.missVal.textContent = String(S.misses.size);
+  S.ui.streakVal.textContent = String(S.streak);
 }
 
 async function runCountdown() {
@@ -333,7 +368,7 @@ function spawn(t) {
   const text = S.queue.shift();
   const lane = freeLane();
   S.lanes.add(lane);
-  const el = h('span', { class: 'slice-word ' + (text.length > 11 ? 'is-long' : (text.length > 7 ? 'is-mid' : 'is-short')) }, text);
+  const el = h('span', { class: 'slice-word' }, text);   // every word renders at the same size
   S.ui.stage.appendChild(el);
 
   const stageW = S.ui.stage.clientWidth, stageH = S.ui.stage.clientHeight;
@@ -473,12 +508,12 @@ function openResultSheet() {
   };
   const list = h('div', { class: 'chip-row' });
   res.misses.forEach(function (info, word) {
-    list.appendChild(h('button', { class: 'chip', type: 'button', 'aria-label': 'Hear the word ' + word,
-      on: { click: function () { speakAsync(word, { rate: 0.7, voiceName: voiceName }); } } }, word));
+    const chip = h('button', { class: 'chip', type: 'button', 'aria-label': 'Hear the word ' + word,
+      on: { click: function () { utils.flashChip(chip); speakAsync(word, { rate: 0.7, voiceName: voiceName }); } } }, word);
+    list.appendChild(chip);
   });
   const missedBlock = res.misses.size
-    ? h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Missed words'), list,
-        h('p', { class: 'footnote', style: { margin: '0' } }, 'Tap a word to hear it slowly.'))
+    ? h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Missed words'), list)
     : h('p', { class: 'result-summary', style: { margin: '0' } }, 'No missed words.');
 
   const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Save');

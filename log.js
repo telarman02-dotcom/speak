@@ -178,19 +178,20 @@ function openSession(s) {
   if (s.missedWords && s.missedWords.length) {
     const chips = h('div', { class: 'chip-row' });
     s.missedWords.slice(0, 40).forEach(function (w) {
-      chips.appendChild(h('button', {
+      const chip = h('button', {
         class: 'chip', type: 'button', 'aria-label': 'Hear the word ' + w,
         on: { click: function () {
+          utils.flashChip(chip);
           import('./speech.js').then(function (sp) {
             sp.speakAsync(w, { rate: 0.7, voiceName: hearVoice() });
           });
         } }
-      }, w));
+      }, w);
+      chips.appendChild(chip);
     });
     parts.push(h('div', { class: 'stack', style: { gap: '8px' } },
       h('span', { class: 'caps' }, 'Missed words'),
-      chips,
-      h('p', { class: 'footnote', style: { margin: '0' } }, 'Tap a word to hear it slowly.')));
+      chips));
   }
 
   if (s.transcript) {

@@ -466,3 +466,12 @@ export function cleanWordList(input, opts) {
   }
   return { words: words, dropped: dropped };
 }
+
+/** Brief press flash so tapping a word chip gives unmistakable feedback. */
+export function flashChip(el) {
+  if (!el) return;
+  el.classList.remove('is-tapped');
+  void el.offsetWidth;                 // restart the animation on rapid taps
+  el.classList.add('is-tapped');
+  setTimeout(function () { el.classList.remove('is-tapped'); }, 450);
+}
