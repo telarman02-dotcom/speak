@@ -111,8 +111,7 @@ function sessionMeta(s) {
 function renderSessions(body) {
   if (!sessions.length) {
     body.appendChild(h('div', { class: 'placeholder' },
-      h('h2', {}, 'No sessions yet'),
-      h('p', {}, 'Finish a Shadow, Read or Slice session and save it — it will show up here.')));
+      h('h2', {}, 'No sessions yet')));
     return;
   }
 
@@ -243,8 +242,7 @@ function renderWords(body) {
 
   if (!weak.length) {
     body.appendChild(h('div', { class: 'placeholder' },
-      h('h2', {}, 'No weak words'),
-      h('p', {}, 'Words you miss in Read or Slice land here automatically. Miss one three times in a row to master it.')));
+      h('h2', {}, 'No weak words')));
     return;
   }
 

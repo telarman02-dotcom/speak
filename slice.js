@@ -287,16 +287,15 @@ function renderStage() {
   const streakVal = h('span', { class: 'sb-value tabular' }, '0');
   const count = h('div', { class: 'slice-count', 'aria-live': 'polite' }, '');
   const stage = h('div', { class: 'slice-stage' }, count);
-  const finishBtn = h('button', { class: 'btn', type: 'button', on: { click: function () { endRound(true); } } }, 'Finish');
+  // red Finish — same dock style as Shadow's Stop
+  const finishBtn = h('button', { class: 'btn btn-danger', type: 'button', on: { click: function () { endRound(true); } } }, icon('stop', { size: 18 }), 'Finish');
 
-  const statsBar = h('div', { class: 'slice-stats-bar' },
-    h('div', { class: 'sb-cell' }, cutVal, h('span', { class: 'sb-label caps' }, 'Cut')),
-    h('div', { class: 'sb-cell' }, missVal, h('span', { class: 'sb-label caps' }, 'Missed')),
-    h('div', { class: 'sb-cell' }, streakVal, h('span', { class: 'sb-label caps' }, 'Streak')));
+  // stats live in a pill beside Listening, sized like that pill
+  const statsPill = h('span', { class: 'slice-stats-pill tabular' },
+    'Cut ', cutVal, ' \u00b7 Missed ', missVal, ' \u00b7 Streak ', streakVal);
 
   root.appendChild(h('div', { class: 'slice-screen' },
-    h('div', { class: 'slice-bar' }, pill),
-    statsBar,
+    h('div', { class: 'slice-bar' }, pill, statsPill),
     stage,
     h('div', { class: 'dock slice-dock' }, pauseBtn, finishBtn)));
   C.ui.setActions([plusBtn()]);

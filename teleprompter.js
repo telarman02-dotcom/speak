@@ -271,16 +271,17 @@ function renderActive() {
   const dot = h('span', { class: 'dot' });
   const pillText = h('span', {}, 'Listening');
   const pill = h('span', { class: 'status-pill', 'data-state': 'listening', role: 'status' }, dot, pillText);
-  const pauseBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 16 }), 'Pause');
+  const pauseBtn = h('button', { class: 'btn', type: 'button', on: { click: onTogglePause } }, icon('pause', { size: 18 }), 'Pause');
   const text = buildText(S.tokens);
   const scroll = h('div', { class: 'read-scroll reading' }, text.p);
   scroll.style.setProperty('--read-size', C.settings.fontSize + 'px');
-  const finishBtn = h('button', { class: 'btn btn-block', type: 'button', on: { click: function () { endSession(true); } } }, 'Finish Session');
+  // same dock as every other tab: Pause/Resume on the left, red Finish on the right
+  const finishBtn = h('button', { class: 'btn btn-danger', type: 'button', on: { click: function () { endSession(true); } } }, icon('stop', { size: 18 }), 'Finish');
 
   root.appendChild(h('div', { class: 'read-screen' },
-    h('div', { class: 'read-bar' }, pill, pauseBtn),
+    h('div', { class: 'read-bar' }, pill),
     scroll,
-    h('div', { class: 'dock' }, finishBtn)));
+    h('div', { class: 'dock read-dock' }, pauseBtn, finishBtn)));
   C.ui.setActions([plusBtn()]);
   S.spans = text.spans; S.scroll = scroll; S.ui = { pill: pill, pillText: pillText, pauseBtn: pauseBtn };
   // same rolling 2-line window, anchored to the word being read
@@ -304,6 +305,9 @@ function onTogglePause() {
 
 function setStatus(state) {
   if (!S || !S.ui) return;
+  // never show "Paused" while the session is actually running (recognizer glitches) —
+  // onPause() sets the paused label itself, so the pill and the button can't disagree
+  if (state === 'paused' && !S.paused) state = 'listening';
   const label = { listening: 'Listening', reconnecting: 'Reconnecting', paused: 'Paused' }[state] || 'Listening';
   S.ui.pillText.textContent = label;
   S.ui.pill.setAttribute('data-state', state);

@@ -1,6 +1,6 @@
 /* Diction - style.css : shared design system (monochrome theme).
    References: bottom-nav-bar (pill tab bar + clean white/gray theme),
-   button-retro (hard-border buttons), theme-switcher-1 (system/light/dark pill).
+   theme-switcher-1 (system/light/dark toggle). Buttons: flat, no shadows.
    Light = default. Dark via [data-theme="dark"]. No bright accents — mono only. */
 
 :root {
@@ -220,9 +220,18 @@ button { cursor: pointer; }
   transition: max-width 0.3s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0.22s ease 0.05s, margin 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);
   margin-left: 0;
 }
+/* active state: a properly inset pill around the icon+label (not the whole slot) */
 .tab[aria-selected="true"] {
-  background: var(--pill);
+  background: transparent;
   color: var(--text);
+}
+.tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 4px 8px;
+  background: var(--pill);
+  border-radius: 999px;
+  z-index: -1;
 }
 .tab[aria-selected="true"] .tab-label {
   max-width: 90px; opacity: 1; margin-left: 7px;
@@ -248,7 +257,9 @@ body.focus .tabbar { display: none; }
   user-select: none;
 }
 @media (hover: hover) {
-  .btn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--surface); }
+  /* plain buttons only — primary/danger keep their own hover colours (otherwise the
+     generic rule out-specifies them and a primary turns light with white text) */
+  .btn:hover:not(:disabled):not([aria-disabled="true"]):not(.btn-primary):not(.btn-danger) { background: var(--surface); }
   .btn-primary:hover:not(:disabled) { background: #2A2A2F; color: var(--canvas); }
   [data-theme="dark"] .btn-primary:hover:not(:disabled) { background: #DCDCE0; color: var(--canvas); }
   .btn-danger:hover:not(:disabled) { background: var(--bad); color: #fff; border-color: var(--bad); }
@@ -395,6 +406,17 @@ body.focus .dock { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .placeholder { margin: auto; padding: 32px; text-align: center; color: var(--muted); max-width: 320px; }
 .placeholder h2 { margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--text); }
 .placeholder p { margin: 0; }
+
+/* ===================== select row (dropdown trigger — shared by Shadow / Read / Slice) =====================
+ * Lives in the base sheet so every tab renders it correctly the moment the app opens,
+ * regardless of which per-tab stylesheet has loaded yet. */
+.read-select {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 52px; padding: 0 16px;
+  background: var(--canvas); border: 0; border-bottom: 1px solid var(--line);
+  color: var(--text); font-size: 15px; font-weight: 500; text-align: left;
+}
+.read-select-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ===================== slider ===================== */
 .slider { position: relative; height: 44px; display: flex; align-items: center; }

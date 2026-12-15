@@ -266,8 +266,8 @@ function renderActive() {
       wave));
 
   root.appendChild(h('div', { class: 'shadow-active' },
-    h('div', { class: 'count-row' }, counter),
-    h('div', { class: 'shadow-meta' }, pill),
+    // one row: status pill on the left, "Sentence n of total" right-aligned opposite it
+    h('div', { class: 'shadow-meta' }, pill, counter),
     h('div', { class: 'shadow-stage' }, charCard, youCard),
     h('div', { class: 'dock shadow-dock' }, pauseBtn, stopBtn)));
   S.ui = {
@@ -275,8 +275,7 @@ function renderActive() {
     pill: pill, pillText: pillText,
     sentence: sentence, phaseText: phaseText,
     wave: wave, waveBars: waveBars,
-    charCard: charCard, youCard: youCard, pauseBtn: pauseBtn,
-    wordEls: [], wordStarts: []
+    charCard: charCard, youCard: youCard, pauseBtn: pauseBtn
   };
   setWaveIdle();
 }
@@ -285,68 +284,12 @@ function showSentence(i) {
   const u = S.ui;
   const total = S.sentences.length;
   u.counter.textContent = 'Sentence ' + (i + 1) + ' of ' + total;
-  // split into word spans so the sentence can light up word-by-word while the voice speaks
-  clear(u.sentence);
-  u.wordEls = [];
-  u.wordStarts = [];
-  let pos = 0;
-  String(S.sentences[i]).split(/(\s+)/).forEach(function (part) {
-    if (!part) return;
-    if (/^\s+$/.test(part)) { u.sentence.appendChild(document.createTextNode(part)); pos += part.length; }
-    else {
-      u.wordStarts.push(pos);
-      const sp = h('span', { class: 'kw' }, part);
-      u.sentence.appendChild(sp);
-      u.wordEls.push(sp);
-      pos += part.length;
-    }
-  });
+  u.sentence.textContent = String(S.sentences[i]);   // plain text — no word highlight
   setWaveIdle();
 }
 
-/* ===================== karaoke + waveform =====================
- * Karaoke follows the TTS through word-boundary events when the engine sends them,
- * and only runs the old estimate timer until the first boundary arrives.
+/* ===================== waveform =====================
  * The waveform visualises YOUR mic level while you speak (Web Audio analyser). */
-
-let karaokeTimer = null;
-let karaokeByBoundary = false;
-
-function startKaraoke(rate) {
-  stopKaraoke();
-  if (!S || !S.ui || !S.ui.wordEls.length) return;
-  const els2 = S.ui.wordEls;
-  const starts = S.ui.wordStarts || [];
-  karaokeByBoundary = false;
-  const highlight = function (idx) {
-    if (!S || !S.ui) return;
-    els2.forEach(function (el, k) { el.classList.toggle('is-now', k === idx); });
-  };
-  // fallback: only used until the first boundary event shows up (or if none ever do)
-  const est = Math.max(900, els2.length * 340 / (rate || 1));
-  const t0 = performance.now();
-  karaokeTimer = setInterval(function () {
-    if (!S || !S.ui) { stopKaraoke(); return; }
-    if (karaokeByBoundary) return;                 // the voice's own timing drives us now
-    const idx = Math.min(els2.length - 1, Math.floor((performance.now() - t0) / est * els2.length));
-    highlight(idx);
-  }, 70);
-  // boundary callback handed to speakAsync
-  S.onWord = function (charIndex) {
-    if (!S || !S.ui) return;
-    karaokeByBoundary = true;
-    let idx = 0;
-    for (let k = 0; k < starts.length; k++) if (charIndex >= starts[k]) idx = k;
-    highlight(idx);
-  };
-}
-function stopKaraoke() {
-  if (karaokeTimer) { clearInterval(karaokeTimer); karaokeTimer = null; }
-  karaokeByBoundary = false;
-  if (S) S.onWord = null;
-  const u = S && S.ui;
-  if (u && u.wordEls) u.wordEls.forEach(function (el) { el.classList.remove('is-now'); });
-}
 
 /* flat waveform at rest — bars come alive from the mic analyser during your turn */
 function setWaveIdle() {
@@ -435,12 +378,7 @@ async function runLoop(token, from) {
     await sleep(TIMING.preSpeakMs);
     if (!isAlive(token)) return;
     const spokeAt = performance.now();
-    startKaraoke(st.speed);
-    const res = await speakAsync(st.sentences[i], {
-      rate: st.speed, voiceName: voiceName,
-      onWord: function (ci) { if (S && S.onWord) S.onWord(ci); }   // karaoke follows the voice
-    });
-    stopKaraoke();
+    const res = await speakAsync(st.sentences[i], { rate: st.speed, voiceName: voiceName });
     const spokeMs = res === 'ended' ? performance.now() - spokeAt : 0;
     if (!isAlive(token)) return;
     if (res === 'timeout' || res === 'error' || res === 'unsupported') C.ui.toast('Voice playback timed out - moving on', 2400);
@@ -517,7 +455,6 @@ function onPause() {
   S.paused = true;
   S.sw.pause();
   cancelSpeech();
-  stopKaraoke();
   abortRecording();
   setPauseBtn(true);
   setPhase('paused');
@@ -541,7 +478,7 @@ function hardStop() {
   if (!S) return;
   const st = S;
   st.ended = true; st.token++;
-  cancelSpeech(); stopKaraoke(); stopWave(); abortRecording();
+  cancelSpeech(); stopWave(); abortRecording();
   S = null;
   try { C.ui.session.exit(); } catch (e) { /* ignore */ }
 }
@@ -553,7 +490,6 @@ function endSession(early) {
   st.token++;
   st.sw.pause();
   cancelSpeech();
-  stopKaraoke();
   stopWave();
   abortRecording();
   C.ui.session.exit();

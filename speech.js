@@ -109,13 +109,6 @@ export function speakAsync(text, opts) {
     u.rate = rate;
     u.pitch = 1;
     u.volume = 1;
-    // word-boundary events let the karaoke highlight follow the voice exactly (Chrome desktop;
-    // Android fires them for most Google voices — callers keep a timer fallback)
-    if (opts && typeof opts.onWord === 'function') {
-      u.onboundary = function (e) {
-        if (e && (e.name === 'word' || typeof e.charIndex === 'number')) opts.onWord(e.charIndex || 0);
-      };
-    }
 
     let settled = false;
     let timer = null;
