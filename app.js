@@ -159,7 +159,7 @@ function openSheet(opts) {
     h('div', { class: 'sheet-body' }, opts.body),
     opts.footer ? h('div', { class: 'sheet-foot' }, opts.footer) : null);
   const backdrop = h('div', { class: 'sheet-backdrop', on: { click: function () { api.close(); } } });
-  const layerEl = h('div', { class: 'sheet-layer' }, backdrop, panel);
+  const layerEl = h('div', { class: 'sheet-layer' }, panel); /* backdrop lives beside the layer so the tabbar (z45) can sit between them */
 
   const layer = { type: 'sheet', onBack: function () { finish(); } };
   const api = { close: function () { finish(); }, el: panel };
@@ -170,6 +170,7 @@ function openSheet(opts) {
     const i = sheets.indexOf(api);
     if (i >= 0) sheets.splice(i, 1);
     if (layerEl.parentNode) layerEl.parentNode.removeChild(layerEl);
+    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     nav.remove(layer);
     els.app.inert = sheets.length > 0;
     try { if (opts.onClose) opts.onClose(); } catch (e) { console.error(e); }
@@ -180,6 +181,7 @@ function openSheet(opts) {
   }
 
   sheets.push(api);
+  els.sheetRoot.appendChild(backdrop);
   els.sheetRoot.appendChild(layerEl);
   els.app.inert = true;
   nav.push(layer);
@@ -512,6 +514,49 @@ function bindLogin() {
 
   const themeBtn = document.getElementById('loginTheme');
   themeBtn.addEventListener('click', function () { themeAPI().toggle(); });
+
+  /* ---- PWA install (login topbar, left of the theme toggle) ----
+     Tap → the browser's own install popup (no custom text). Browsers without
+     the prompt API get one useful instruction line — nothing else. */
+  const installBtn = document.getElementById('loginInstall');
+  let installPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); /* keep the event so we can show the native prompt on tap */
+    installPrompt = e;
+    if (installBtn) installBtn.dataset.prompt = 'ready';
+  });
+  window.addEventListener('appinstalled', function () {
+    installPrompt = null;
+    if (installBtn) installBtn.hidden = true;
+  });
+  if (installBtn) {
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+      installBtn.hidden = true; /* already installed */
+    }
+    installBtn.addEventListener('click', function () {
+      if (installPrompt) {
+        const p = installPrompt;
+        installPrompt = null;
+        try {
+          p.prompt();
+          if (p.userChoice) p.userChoice.then(function (c) { if (c && c.outcome === 'accepted' && installBtn) installBtn.hidden = true; });
+        } catch (err) { /* ignore */ }
+        return;
+      }
+      showInstallHelp();
+    });
+  }
+  function showInstallHelp() {
+    if (document.getElementById('installHelp')) return;
+    const wrap = h('div', {
+      class: 'install-help', id: 'installHelp',
+      on: { click: function (e) { if (e.target === wrap) wrap.remove(); } }
+    },
+      h('div', { class: 'install-help-card', role: 'dialog', 'aria-label': 'Install app' },
+        h('p', { class: 'install-help-text' }, 'Share \u2192 Add to Home Screen'),
+        h('button', { class: 'btn btn-primary', type: 'button', on: { click: function () { wrap.remove(); } } }, 'Got it')));
+    document.body.appendChild(wrap);
+  }
 
   function showError(msg) {
     errEl.textContent = msg;

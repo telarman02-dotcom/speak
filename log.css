@@ -4,10 +4,23 @@
 
 .log-top {
   flex: none;
+  display: flex; align-items: center; gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
 }
-.log-top .seg { width: 100%; }
+.log-top .seg { flex: 1; min-width: 0; }
+
+/* mastered toggle — sits at the right of the top row (weak-words view) */
+.mastered-chip {
+  flex: none;
+  min-height: 40px; padding: 0 12px;
+  border: 1.5px solid var(--line-strong); border-radius: 999px;
+  background: var(--surface); color: var(--text);
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+.mastered-chip[aria-pressed="true"] { background: var(--text); color: var(--canvas); }
+.mastered-chip:active { transform: scale(0.97); }
 
 .log-stats { flex: none; background: var(--canvas); border-bottom: 1px solid var(--line); }
 .log-stats .stat { padding: 12px 6px; }
@@ -79,17 +92,7 @@
 .lpill:active { transform: scale(0.97); background: var(--raised); }
 .log-acc { min-width: 64px; background: var(--surface); }
 
-/* Show mastered — full-width outlined toggle at the end of the weak list */
-.show-mastered {
-  display: flex; align-items: center; justify-content: center;
-  width: calc(100% - 32px); margin: 16px;
-  min-height: 52px;
-  border: 1.5px solid var(--accent); border-radius: 999px;
-  background: transparent; color: var(--accent);
-  font-size: 15px; font-weight: 700;
-  transition: transform 0.1s ease, background 0.15s ease;
-}
-.show-mastered:active { transform: scale(0.98); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
 
 .log-transcript {
   margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted);

@@ -57,13 +57,28 @@ function render() {
     segBtn('words', 'Weak words'),
     segBtn('library', 'Library'));
 
+  // top row: segments + the mastered toggle (right of the row, weak-words view only)
+  const top = h('div', { class: 'log-top' }, seg);
+  if (view === 'words') {
+    const doneCount = weak.filter(function (w) { return w.mastered; }).length;
+    if (doneCount) {
+      const chip = h('button', {
+        class: 'mastered-chip', type: 'button',
+        'aria-pressed': String(showMastered),
+        'aria-label': 'Show mastered words'
+      }, 'Mastered (' + doneCount + ')');
+      chip.addEventListener('click', function () { showMastered = !showMastered; render(); });
+      top.appendChild(chip);
+    }
+  }
+
   const body = h('div', { class: 'log-body' });
   if (view === 'sessions') renderSessions(body);
   else if (view === 'words') renderWords(body);
   else renderLibrary(body);
 
   root.appendChild(h('div', { class: 'log-screen' },
-    h('div', { class: 'log-top' }, seg),
+    top,
     statsStrip(),
     body));
 }
@@ -251,17 +266,8 @@ function renderWords(body) {
 
   const list = h('div', { class: 'log-list' });
   active.forEach(function (w) { list.appendChild(wordRow(w)); });
-
-  // at the end of the list: reveal / hide the mastered words (image-style)
-  if (done.length) {
-    const toggle = h('button', {
-      class: 'show-mastered', type: 'button',
-      'aria-expanded': String(showMastered)
-    }, showMastered ? 'Hide mastered' : 'Show mastered (' + done.length + ')');
-    toggle.addEventListener('click', function () { showMastered = !showMastered; render(); });
-    list.appendChild(toggle);
-    if (showMastered) done.forEach(function (w) { list.appendChild(wordRow(w)); });
-  }
+  // mastered words appear below the active list — toggled by the "Mastered (N)" chip in the top row
+  if (showMastered) done.forEach(function (w) { list.appendChild(wordRow(w)); });
 
   body.appendChild(list);
 }

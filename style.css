@@ -189,7 +189,7 @@ body.focus .view::after { display: none; } /* nav is hidden in focus mode */
 /* ===================== pill tab bar (bottom-nav-bar reference) ===================== */
 /* ===== bottom nav — floating pill bar (reference component, 4 items) ===== */
 .tabbar {
-  position: fixed; z-index: 320;
+  position: fixed; z-index: 45; /* above sheet backdrop (30) — bar stays visible; sheet panel (50) never overlaps it */
   left: 0; right: 0;
   bottom: calc(16px + env(safe-area-inset-bottom)); /* stickyBottom: fixed bottom-4 */
   margin: 0 auto; width: fit-content;               /* mx-auto w-fit */
@@ -459,16 +459,26 @@ body.focus .dock { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .row-switch[aria-checked="true"] .switch-knob { left: 21px; }
 
 /* ===================== sheets ===================== */
-.sheet-root { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
-.sheet-layer { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; pointer-events: auto; }
-.sheet-backdrop { position: absolute; inset: 0; background: var(--overlay); }
+/* display:contents → children stack at body level (a fixed/positioned parent would trap them) */
+.sheet-root { display: contents; }
+.sheet-layer {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: flex-end; justify-content: center;
+  pointer-events: none; /* only the panel takes taps — bar/backdrop underneath stay reachable */
+}
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 30;
+  background: var(--overlay); pointer-events: auto; /* dims the app, but sits BELOW the tabbar (45) */
+}
 .sheet {
   position: relative; width: 100%; max-width: 480px;
   max-height: 88vh; max-height: 88dvh;
+  margin-bottom: calc(84px + env(safe-area-inset-bottom)); /* stops above the floating bar — bar never covered */
+  pointer-events: auto;
   display: flex; flex-direction: column;
   background: var(--surface);
-  border: 1.5px solid var(--text); border-bottom: 0;
-  border-radius: 22px 22px 0 0;
+  border: 1.5px solid var(--text);
+  border-radius: 22px;
   animation: sheet-in 0.18s ease-out;
 }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }

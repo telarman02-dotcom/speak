@@ -38,6 +38,23 @@
 .login-theme {
   position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 3;
 }
+/* install button sits to the LEFT of the theme toggle (44px button + 6px gap) */
+.login-install {
+  position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 64px; z-index: 3;
+}
+
+/* install fallback — browsers without the prompt API (e.g. iOS): one useful line, nothing else */
+.install-help {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--overlay); padding: 24px;
+}
+.install-help-card {
+  width: min(320px, 100%);
+  background: var(--surface); border: 1.5px solid var(--text); border-radius: 18px;
+  padding: 20px; display: flex; flex-direction: column; gap: 14px;
+}
+.install-help-text { margin: 0; font-size: 15px; font-weight: 600; text-align: center; }
 
 .login-inner {
   position: relative; z-index: 1;
