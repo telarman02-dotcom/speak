@@ -306,7 +306,7 @@ export async function saveSession(session, extra) {
       const e = db.weakWords.get(key);
       if (!e || e.mastered) continue;
       e.greenStreak += 1;
-      if (e.greenStreak >= 3) e.mastered = true;
+      if (e.greenStreak >= 5) e.mastered = true;   // five consecutive correct sessions → mastered
     }
 
     const st = db.stats;

@@ -8,13 +8,16 @@
 
 let C = null, root = null, utils = null;
 let h, icon, clear, append;
-let view = 'sessions';        // 'sessions' | 'words'
+let view = 'sessions';        // 'sessions' | 'words' | 'library'
 let sessions = [];
 let weak = [];
+let library = [];
 let stats = null;
+let showMastered = false;     // weak view: reveal the mastered list below the toggle
+
+const MASTER_AT = 5;          // auto-master streak (storage.js: greenStreak >= 5)
 
 const MODE_LABEL = { shadow: 'Shadow', teleprompter: 'Read', slice: 'Slice' };
-const MODE_ICON = { shadow: 'headphones', teleprompter: 'book', slice: 'zap' };
 
 /* ===================== lifecycle ===================== */
 
@@ -37,6 +40,8 @@ async function load() {
   catch (e) { sessions = []; C.ui.toast('Could not load sessions.'); }
   try { weak = await C.storage.getWeakWords({ includeMastered: true }); }
   catch (e) { weak = []; }
+  try { library = await C.storage.getParagraphs(); }
+  catch (e) { library = []; }
 }
 
 /* ===================== screen ===================== */
@@ -49,11 +54,13 @@ function render() {
 
   const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Log view' },
     segBtn('sessions', 'Sessions'),
-    segBtn('words', 'Weak words'));
+    segBtn('words', 'Weak words'),
+    segBtn('library', 'Library'));
 
   const body = h('div', { class: 'log-body' });
   if (view === 'sessions') renderSessions(body);
-  else renderWords(body);
+  else if (view === 'words') renderWords(body);
+  else renderLibrary(body);
 
   root.appendChild(h('div', { class: 'log-screen' },
     h('div', { class: 'log-top' }, seg),
@@ -99,10 +106,9 @@ function dayLabel(dateStr) {
   return Number(p[2]) + ' ' + months[Number(p[1]) - 1] + ' ' + p[0];
 }
 
-function sessionMeta(s) {
-  const bits = [];
+function sessionSub(s) {
+  const bits = [MODE_LABEL[s.mode] || s.mode, timeLabel(s.createdAt)];
   if (s.durationSec > 0) bits.push(utils.formatClock(s.durationSec));
-  if (s.accuracyPct !== null && s.accuracyPct !== undefined) bits.push(s.accuracyPct + '%');
   if (s.wpm) bits.push(s.wpm + ' wpm');
   if (s.wordCount) bits.push(s.wordCount + ' words');
   return bits.join('  ·  ');
@@ -123,14 +129,11 @@ function renderSessions(body) {
       list.appendChild(h('div', { class: 'log-day caps' }, dayLabel(s.localDate)));
     }
     const row = h('button', { class: 'log-row', type: 'button', on: { click: function () { openSession(s); } } },
-      h('span', { class: 'log-row-icon', 'data-mode': s.mode }, icon(MODE_ICON[s.mode] || 'list', { size: 17 })),
       h('span', { class: 'log-row-main' },
         h('span', { class: 'log-row-title' }, s.sourceTitle || MODE_LABEL[s.mode] || 'Session'),
-        h('span', { class: 'log-row-meta' }, (MODE_LABEL[s.mode] || s.mode) + (sessionMeta(s) ? '  ·  ' + sessionMeta(s) : ''))),
-      icon('chevronDown', { size: 16 }));
-    // rotate chevron to point left-ish (detail affordance)
-    row.lastChild.style.transform = 'rotate(-90deg)';
-    row.lastChild.style.opacity = '0.5';
+        h('span', { class: 'log-row-meta' }, sessionSub(s))),
+      h('span', { class: 'lpill log-acc' },
+        s.accuracyPct !== null && s.accuracyPct !== undefined ? s.accuracyPct + '%' : '—'));
 
     const del = h('button', { class: 'icon-btn log-del', type: 'button', 'aria-label': 'Delete session' }, icon('trash', { size: 16 }));
     del.addEventListener('click', async function (e) {
@@ -247,12 +250,18 @@ function renderWords(body) {
   }
 
   const list = h('div', { class: 'log-list' });
-
-  if (active.length) list.appendChild(h('div', { class: 'log-day caps' }, 'To practice (' + active.length + ')'));
   active.forEach(function (w) { list.appendChild(wordRow(w)); });
 
-  if (done.length) list.appendChild(h('div', { class: 'log-day caps' }, 'Mastered (' + done.length + ')'));
-  done.forEach(function (w) { list.appendChild(wordRow(w)); });
+  // at the end of the list: reveal / hide the mastered words (image-style)
+  if (done.length) {
+    const toggle = h('button', {
+      class: 'show-mastered', type: 'button',
+      'aria-expanded': String(showMastered)
+    }, showMastered ? 'Hide mastered' : 'Show mastered (' + done.length + ')');
+    toggle.addEventListener('click', function () { showMastered = !showMastered; render(); });
+    list.appendChild(toggle);
+    if (showMastered) done.forEach(function (w) { list.appendChild(wordRow(w)); });
+  }
 
   body.appendChild(list);
 }
@@ -264,10 +273,10 @@ function wordRow(w) {
       import('./speech.js').then(function (sp) { sp.speakAsync(w.word, { rate: 0.7, voiceName: hearVoice() }); });
     } } }, icon('volume', { size: 18 }));
 
-  const masterBtn = h('button', {
-    class: 'log-master' + (w.mastered ? ' is-done' : ''),
+  // active → "Mastered" (mark now); mastered → "Undo" (back to practice)
+  const action = h('button', {
+    class: 'lpill',
     type: 'button',
-    'aria-pressed': String(!!w.mastered),
     'aria-label': w.mastered ? 'Mark ' + w.word + ' as not mastered' : 'Mark ' + w.word + ' as mastered',
     on: { click: async function (e) {
       e.stopPropagation();
@@ -278,12 +287,76 @@ function wordRow(w) {
         C.ui.toast(w.mastered ? 'Moved back to practice' : 'Mastered: ' + w.word);
       } catch (err) { C.ui.toast('Could not update.'); }
     } }
-  }, w.mastered ? icon('check', { size: 15 }) : icon('plus', { size: 15 }));
+  }, w.mastered ? 'Undo' : 'Mastered');
+
+  const sub = w.mastered
+    ? 'Mastered'
+    : 'Missed ' + w.missCount + (w.missCount === 1 ? ' time' : ' times') +
+      ' - said right ' + Math.min(w.greenStreak || 0, MASTER_AT) + '/' + MASTER_AT + ' in a row';
 
   return h('div', { class: 'log-row log-word-row' + (w.mastered ? ' is-mastered' : '') },
     h('span', { class: 'log-row-main' },
       h('span', { class: 'log-row-title' }, w.word),
-      h('span', { class: 'log-row-meta' }, 'missed ' + w.missCount + (w.missCount === 1 ? ' time' : ' times'))),
-    hear,
-    masterBtn);
+      h('span', { class: 'log-row-meta' }, sub)),
+    h('span', { class: 'lrow-actions' }, hear, action));
+}
+
+/* ===================== library (texts you added) ===================== */
+
+const LIB_SOURCE = { shadowing: 'Shadow', teleprompter: 'Read', words: 'Slice' };
+
+function libTitle(p) {
+  const t = String(p.title || '').trim();
+  // old generic fallbacks → title derived from the text itself
+  if (t && t !== 'Pasted text' && t !== 'My words') return t;
+  return utils.deriveTitle(p.text);
+}
+
+function libMeta(p) {
+  const source = LIB_SOURCE[p.type] || 'Text';
+  let count = '';
+  try {
+    if (p.type === 'words') count = utils.cleanWordList(p.text).words.length + ' words';
+    else if (p.type === 'teleprompter') count = utils.scriptTokens(p.text).length + ' words';
+    else count = utils.splitSentences(p.text).length + ' sentences';
+  } catch (e) { count = ''; }
+  return source + (count ? '  ·  ' + count : '');
+}
+
+function renderLibrary(body) {
+  if (!library.length) {
+    body.appendChild(h('div', { class: 'placeholder' },
+      h('h2', {}, 'No texts yet'),
+      h('p', { class: 'footnote' }, 'Add texts with + in Shadow, Read or Slice — they will show up here.')));
+    return;
+  }
+
+  const list = h('div', { class: 'log-list' });
+  library.forEach(function (p) {
+    const title = libTitle(p);
+    const row = h('div', { class: 'log-row log-lib-row' },
+      h('span', { class: 'log-row-main' },
+        h('span', { class: 'log-row-title' }, title),
+        h('span', { class: 'log-row-meta' }, libMeta(p))));
+
+    const del = h('button', { class: 'lpill', type: 'button', 'aria-label': 'Delete ' + title }, 'Delete');
+    del.addEventListener('click', async function () {
+      const ok = await C.ui.confirm({
+        title: 'Delete this text?',
+        message: '"' + title.slice(0, 60) + '" will be removed from ' + (LIB_SOURCE[p.type] || 'the app') + '.',
+        confirmLabel: 'Delete', danger: true
+      });
+      if (!ok) return;
+      try {
+        await C.storage.deleteParagraph(p.id);
+        C.ui.toast('Text deleted');
+        await load();
+        render();
+      } catch (err) { C.ui.toast('Could not delete.'); }
+    });
+
+    row.appendChild(h('span', { class: 'lrow-actions' }, del));
+    list.appendChild(row);
+  });
+  body.appendChild(list);
 }

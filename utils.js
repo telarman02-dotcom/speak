@@ -241,6 +241,21 @@ export function cleanPasted(text) {
 }
 
 /** Split long text into 100-150 word parts, strictly at sentence boundaries. */
+/* Title from the text itself — used when the user left "Title (optional)" empty,
+ * and to display old saves that fell back to a generic name. */
+export function deriveTitle(text) {
+  const s = String(text || '').trim();
+  const firstLine = s.split(/\n/).map(function (x) { return x.trim(); }).find(Boolean) || '';
+  let t = firstLine.split(/\s+/).slice(0, 7).join(' ');
+  if (t.length > 48) {
+    t = t.slice(0, 48);
+    const sp = t.lastIndexOf(' ');
+    if (sp > 24) t = t.slice(0, sp);
+    t += '…';
+  }
+  return t || 'Untitled text';
+}
+
 export function chunkText(title, text, opts) {
   const maxW = (opts && opts.max) || 150;
   const minW = (opts && opts.min) || 100;
@@ -386,9 +401,32 @@ export function levenshtein(a, b) {
   return prev[b.length];
 }
 
+/** Optimal string alignment distance — Levenshtein + adjacent transposition counted as ONE edit
+ *  (speech output often flips neighbours: "mobile" → "moible"). */
+export function editDistance(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const rows = [];
+  for (let i = 0; i <= a.length; i++) rows.push(new Array(b.length + 1).fill(0));
+  for (let j = 0; j <= b.length; j++) rows[0][j] = j;
+  for (let i = 1; i <= a.length; i++) rows[i][0] = i;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        v = Math.min(v, rows[i - 2][j - 2] + 1);   // swapped neighbours = one edit
+      }
+      rows[i][j] = v;
+    }
+  }
+  return rows[a.length][b.length];
+}
+
 export function similarity(a, b) {
   const max = Math.max(a.length, b.length);
-  return max === 0 ? 1 : 1 - levenshtein(a, b) / max;
+  return max === 0 ? 1 : 1 - editDistance(a, b) / max;
 }
 
 const HOMOPHONE_GROUPS = [

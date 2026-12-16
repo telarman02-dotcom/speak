@@ -110,7 +110,7 @@ function renderIdle() {
   let hint = null;
   if (pack.words.length < MIN_WORDS) {
     hint = h('p', { class: 'footnote slice-hint' }, pack.kind === 'weak'
-      ? 'Words you miss in the Read tab show up here. At least ' + MIN_WORDS + ' words are needed.'
+      ? 'Words you miss in Read or Slice show up here \u2014 ' + pack.words.length + ' now. At least ' + MIN_WORDS + ' words are needed to start.'
       : 'Add at least ' + MIN_WORDS + ' words with the + button.');
   }
 
@@ -187,7 +187,7 @@ function openAddWords() {
       C.ui.toast(d.short ? 'Words need at least 4 letters.' : 'Add some words first.', 3000);
       return;
     }
-    const name = title.value.trim() || 'My words';
+    const name = title.value.trim() || utils.deriveTitle(cleaned.words.join(' '));
     saveBtn.disabled = true;
     try {
       const existing = (await C.storage.getParagraphs('words')).find(function (p) { return p.title === name; });
@@ -219,12 +219,14 @@ function openAddWords() {
 
 /* ===================== word matching ===================== */
 
-/** Pronunciation game: exact (or same-sounding) match. Only long words get a little tolerance. */
+/** Pronunciation game: exact / same-sounding match — short words need a near-miss, long words tolerate one typo. */
 function sameWord(target, heard) {
   if (target === heard) return true;
   if (utils.isHomophone(target, heard)) return true;
-  if (target.length >= 8 && utils.similarity(target, heard) >= 0.85) return true;
-  if (target.length >= 9 && utils.similarity(target, heard) >= 0.88) return true;
+  const len = Math.max(target.length, heard.length);
+  if (len >= 10 && utils.similarity(target, heard) >= 0.85) return true;
+  if (len >= 7 && utils.similarity(target, heard) >= 0.8) return true;
+  if (len >= 5 && utils.similarity(target, heard) >= 0.75) return true;   // was exact-only before this
   return false;
 }
 

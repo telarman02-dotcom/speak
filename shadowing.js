@@ -7,7 +7,7 @@ import { speakAsync, cancelSpeech, ttsSupported, listVoices, whenVoicesReady, ge
 
 /** Timing knobs (exported so tests can shorten them). */
 export const TIMING = {
-  preSpeakMs: 450, guardMs: 250,
+  preSpeakMs: 450, guardMs: 250, breathMs: 300,
   baseMs: 1200, perWordMs: 350, minTurnMs: 1500, maxTurnMs: 6000,   // time to repeat a sentence: short sentence = short wait
   followFactor: 1.2, followPadMs: 600, maxAdaptiveMs: 15000,         // long sentence: voice time x 1.2 + 0.6 s
   silenceMs: 850, minSpeechMs: 350, hardCapFactor: 1.8              // moves on once you stop speaking
@@ -166,8 +166,8 @@ function renderIdle() {
     lines,
     h('hr', { class: 'shadow-rule' }),
     h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Voice speed'), seg),
-    h('button', { class: 'voice-row', type: 'button', on: { click: openVoicePicker } },
-      h('span', { class: 'caps' }, 'Voice'),
+    h('button', { class: 'voice-row', type: 'button', 'aria-label': 'Choose voice', on: { click: openVoicePicker } },
+      icon('volume', { size: 20 }),
       h('span', { class: 'voice-value' }, voiceName || 'Automatic'),
       icon('chevronDown', { size: 18 })));
 
@@ -228,8 +228,10 @@ async function startSession(btn) {
     token: 1, paused: false, ended: false,
     topic: topic, sentences: topic.sentences.slice(), speed: speed,
     index: 0, done: new Set(), clips: [],
-    sw: new utils.Stopwatch(), rec: null, stream: null, ui: null
+    sw: new utils.Stopwatch(), rec: null, stream: null, ui: null,
+    micJustClosed: true             // the mic probe just closed → first sentence waits for the speaker
   };
+  whenVoicesReady();                // warm the voice list so the first sentence never waits for it
   renderActive();
   S.sw.start();
   runLoop(S.token, 0);
@@ -374,8 +376,12 @@ async function runLoop(token, from) {
     showSentence(i);
     setPhase('listen');
     // The microphone was just closed. Android needs a moment to switch back to the loudspeaker,
-    // otherwise the first words of the sentence are cut off.
-    await sleep(TIMING.preSpeakMs);
+    // otherwise the first words of the sentence are cut off. (Skipped when the mic hasn't
+    // been open recently — e.g. right after Resume — so the voice starts instantly.)
+    if (st.micJustClosed) {
+      st.micJustClosed = false;
+      await sleep(TIMING.preSpeakMs);
+    }
     if (!isAlive(token)) return;
     const spokeAt = performance.now();
     const res = await speakAsync(st.sentences[i], { rate: st.speed, voiceName: voiceName });
@@ -385,6 +391,9 @@ async function runLoop(token, from) {
     await sleep(TIMING.guardMs);               // echo guard: let the speaker fall silent
     if (!isAlive(token)) return;
     await yourTurn(i, token, spokeMs);
+    if (!isAlive(token)) return;
+    // small natural breath between your turn and the next sentence — never jump straight in
+    await sleep(TIMING.breathMs);
     if (!isAlive(token)) return;
   }
   if (isAlive(token)) endSession(false);
@@ -438,6 +447,7 @@ async function yourTurn(i, token, spokeMs) {
   const blob = rec ? await rec.stop() : null;
   if (stream) stopStream(stream);
   st.stream = null; st.rec = null;
+  st.micJustClosed = true;                      // next system sentence must wait for the loudspeaker
   if (!isAlive(token)) return;                  // paused or stopped mid-turn: discard this attempt
   if (blob) st.clips[i] = { blob: blob, url: null };
   st.done.add(i);
@@ -456,6 +466,7 @@ function onPause() {
   S.sw.pause();
   cancelSpeech();
   abortRecording();
+  S.micJustClosed = false;          // the speaker had time during the pause → resume speaks instantly
   setPauseBtn(true);
   setPhase('paused');
 }
@@ -463,6 +474,7 @@ function onPause() {
 function onResume() {
   if (!S || S.ended) return;
   S.paused = false;
+  S.micJustClosed = false;          // no recent mic use → the voice starts immediately
   S.sw.start();
   setPauseBtn(false);
   const t = ++S.token;
@@ -657,7 +669,7 @@ function openAddText() {
   saveBtn.addEventListener('click', async function () {
     const clean = utils.cleanPasted(text.value);
     if (!utils.splitSentences(clean).length) { C.ui.toast('Add some text first.'); return; }
-    const name = title.value.trim() || 'Pasted text';
+    const name = title.value.trim() || utils.deriveTitle(clean);
     saveBtn.disabled = true;
     try {
       const parts = utils.chunkText(name, clean);
@@ -690,6 +702,7 @@ function openAddText() {
 
 async function openVoicePicker() {
   await whenVoicesReady();
+  if (!C || !root) return;          // the tab switched away while voices were loading
   // Every English voice on the phone, online (clearer) ones first, so anyone can pick what suits them.
   const pref = ['en-US', 'en-GB', 'en-IN'];
   const rank = function (v) { const i = pref.indexOf(v.lang.replace('_', '-')); return i < 0 ? 9 : i; };

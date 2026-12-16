@@ -177,71 +177,78 @@ button { cursor: pointer; }
   position: relative;
   outline: none;
 }
+/* keep the end of every screen clear of the floating nav bar (68px + 8px gap) */
+.view::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: calc(76px + env(safe-area-inset-bottom));
+}
+body.focus .view::after { display: none; } /* nav is hidden in focus mode */
 
 /* ===================== pill tab bar (bottom-nav-bar reference) ===================== */
+/* ===== bottom nav — floating pill bar (reference component, 4 items) ===== */
 .tabbar {
-  flex: none;
-  position: relative;
-  display: flex;
-  justify-content: center;
-  /* symmetric inside the white pill: 8px above the tabs, 8px below them (safe-area split evenly) */
-  padding: 8px 14px calc(16px + env(safe-area-inset-bottom));
-  background: linear-gradient(to top, var(--canvas) 62%, transparent);
+  position: fixed; z-index: 320;
+  left: 0; right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom)); /* stickyBottom: fixed bottom-4 */
+  margin: 0 auto; width: fit-content;               /* mx-auto w-fit */
+  min-width: 320px; max-width: 95vw;
+  height: 52px;                                     /* h-[52px] */
+  display: flex; align-items: center; justify-content: center;
+  gap: 4px;                                         /* space-x-1 */
+  padding: 0 8px;                                   /* p-2 */
+  background: var(--surface);                      /* matches app pills (seg / status-pill) */
+  border: 1.5px solid var(--line-strong);          /* same crisp border as app pills */
+  border-radius: 999px;                             /* rounded-full */
+  /* no glow — flat pill like every other pill in the app */
+  animation: tabbarIn 0.55s cubic-bezier(0.34, 1.36, 0.64, 1) both;                  /* spring entrance */
 }
-.tabbar::before {
-  content: "";
-  position: absolute; inset: 0 14px calc(8px + env(safe-area-inset-bottom));
-  background: var(--canvas);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  box-shadow: 0 12px 32px rgba(16, 16, 18, 0.12), 0 2px 8px rgba(16, 16, 18, 0.06);
-  z-index: 0;
-}
-[data-theme="dark"] .tabbar::before {
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+@keyframes tabbarIn {
+  from { transform: translateY(12px) scale(0.9); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
 }
 .tab {
-  position: relative; z-index: 1;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 48px;
-  padding: 0 6px;
   display: flex; align-items: center; justify-content: center;
-  background: none; border: 0;
-  color: color-mix(in srgb, var(--muted) 74%, var(--canvas));
-  font-size: 12px; font-weight: 600; letter-spacing: 0.01em;
-  border-radius: 999px;
-  transition: background 0.28s cubic-bezier(0.3, 0.7, 0.3, 1), color 0.2s ease;
+  gap: 0;
+  height: 40px;                                     /* h-10 (max 44 via label growth area) */
+  min-width: 44px;                                  /* min-w-[44px] */
+  padding: 0 12px;                                  /* px-3 */
+  background: transparent; border: 0;
+  border-radius: 999px;                             /* rounded-full */
+  color: var(--muted);                              /* text-muted-foreground */
+  font-size: 12px; font-weight: 500; letter-spacing: 0.01em;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.1s ease;
 }
 .tab svg { flex: none; display: block; }
 .tab .tab-label {
   display: inline-block;
   max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
-  line-height: 1; padding-top: 1px; /* optical centering next to the icon */
-  transition: max-width 0.3s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0.22s ease 0.05s, margin 0.3s cubic-bezier(0.3, 0.7, 0.3, 1);
+  text-align: left; line-height: 1.9;
   margin-left: 0;
+  transition: max-width 0.45s cubic-bezier(0.34, 1.3, 0.64, 1), opacity 0.19s ease, margin-left 0.19s ease;
 }
-/* active state: a properly inset pill around the icon+label (not the whole slot) */
 .tab[aria-selected="true"] {
-  background: transparent;
-  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);  /* bg-primary/10 */
+  color: var(--text);                                               /* text-primary */
 }
-.tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: 4px 8px;
-  background: var(--pill);
-  border-radius: 999px;
-  z-index: -1;
+[data-theme="dark"] .tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);  /* dark:bg-primary/15 */
 }
 .tab[aria-selected="true"] .tab-label {
-  max-width: 90px; opacity: 1; margin-left: 7px;
+  max-width: 120px;                                  /* hug the text → icon+label group centers in the pill */
+  opacity: 1;
+  margin-left: 8px;                                 /* gap-2 */
 }
-.tab:active { background: var(--raised); }
+.tab:active { transform: scale(0.97); }             /* whileTap */
 @media (hover: hover) {
-  .tab[aria-selected="false"]:hover { color: var(--muted); background: color-mix(in srgb, var(--pill) 55%, transparent); }
+  .tab[aria-selected="false"]:hover { background: color-mix(in srgb, var(--muted) 14%, transparent); } /* hover:bg-muted */
 }
 body.focus .tabbar { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tabbar { animation: none; }
+  .tab, .tab .tab-label { transition: none; }
+}
 
 /* ===================== buttons (flat, hover/active feedback — no drop shadows) ===================== */
 .btn {
@@ -386,11 +393,13 @@ textarea.input { padding: 12px; min-height: 120px; resize: vertical; line-height
 .stat-label { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
 .dock {
-  flex: none; position: sticky; bottom: 0;
+  flex: none; position: sticky;
+  bottom: calc(76px + env(safe-area-inset-bottom)); /* pin above the floating nav (16 + 52 + 8 gap) */
   display: flex; flex-direction: column; gap: 12px;
   padding: 16px;
   background: var(--canvas); border-top: 1px solid var(--line);
 }
+body.focus .dock { bottom: 0; } /* tabbar is hidden in focus mode */
 body.focus .dock { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 
 .status-pill {

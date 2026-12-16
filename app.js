@@ -434,7 +434,7 @@ function buildTabbar() {
     els.tabbar.appendChild(h('button', {
       class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'false', 'data-tab': t.id,
       on: { click: function () { showTab(t.id); } }
-    }, icon(t.icon, { size: 21 }), h('span', { class: 'tab-label' }, t.label)));
+    }, icon(t.icon, { size: 22 }), h('span', { class: 'tab-label' }, t.label)));
   });
 }
 

@@ -208,7 +208,7 @@ function openAddText() {
   saveBtn.addEventListener('click', async function () {
     const clean = utils.cleanPasted(text.value);
     if (!utils.scriptTokens(clean).length) { C.ui.toast('Add some text first.'); return; }
-    const name = title.value.trim() || 'Pasted text';
+    const name = title.value.trim() || utils.deriveTitle(clean);
     saveBtn.disabled = true;
     try {
       const parts = utils.chunkText(name, clean);

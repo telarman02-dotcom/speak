@@ -38,13 +38,15 @@
 @media (hover: hover) { .log-item:hover { background: var(--surface); } }
 .log-item:active { background: var(--surface); }
 
+/* shared image-style row: two-line block left, action pills right */
 .log-row {
   display: flex; align-items: center; gap: 12px;
   flex: 1; min-width: 0;
-  min-height: 62px; padding: 12px 4px 12px 16px;
+  min-height: 70px; padding: 14px 16px;
   background: none; border: 0;
   text-align: left; color: var(--text);
 }
+.log-item .log-row { padding-right: 6px; }
 .log-del {
   flex: none; align-self: center; margin-right: 10px;
   color: var(--muted);
@@ -52,22 +54,42 @@
 @media (hover: hover) { .log-del:hover { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); } }
 .log-del:active { color: var(--bad); }
 
-.log-row-icon {
-  flex: none; width: 38px; height: 38px;
-  display: flex; align-items: center; justify-content: center;
-  border: 1.5px solid var(--line-strong); border-radius: 50%;
-  background: var(--surface); color: var(--text);
-}
-
-.log-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.log-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .log-row-title {
-  font-size: 14px; font-weight: 600;
+  font-size: 16px; font-weight: 700; letter-spacing: -0.01em;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .log-row-meta {
-  font-size: 12px; color: var(--muted);
+  font-size: 13px; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* action buttons on the right of every row (Mastered / Undo / Delete / accuracy) */
+.lrow-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.lpill {
+  flex: none;
+  min-height: 44px; padding: 0 16px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--canvas); color: var(--text);
+  font-size: 14px; font-weight: 700; white-space: nowrap;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+@media (hover: hover) { .lpill:hover { background: var(--surface); } }
+.lpill:active { transform: scale(0.97); background: var(--raised); }
+.log-acc { min-width: 64px; background: var(--surface); }
+
+/* Show mastered — full-width outlined toggle at the end of the weak list */
+.show-mastered {
+  display: flex; align-items: center; justify-content: center;
+  width: calc(100% - 32px); margin: 16px;
+  min-height: 52px;
+  border: 1.5px solid var(--accent); border-radius: 999px;
+  background: transparent; color: var(--accent);
+  font-size: 15px; font-weight: 700;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.show-mastered:active { transform: scale(0.98); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 
 .log-transcript {
   margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted);
@@ -75,17 +97,7 @@
   padding: 10px 12px; max-height: 160px; overflow-y: auto;
 }
 
-/* weak words */
+/* weak words — image-style rows (word + miss/streak line, speaker + Mastered/Undo) */
 .log-word-row { cursor: default; }
 .log-word-row .log-row-title { text-transform: lowercase; }
-.log-word-row.is-mastered .log-row-title { text-decoration: line-through; color: var(--muted); }
-
-.log-master {
-  flex: none;
-  width: 36px; height: 36px;
-  display: flex; align-items: center; justify-content: center;
-  border: 1.5px solid var(--line-strong); border-radius: 50%;
-  background: var(--canvas); color: var(--muted);
-}
-.log-master.is-done { background: var(--text); border-color: var(--text); color: var(--canvas); }
-.log-master:active { transform: scale(0.92); }
+.log-word-row.is-mastered .log-row-meta { color: var(--muted); }
