@@ -38,10 +38,18 @@
 .login-theme {
   position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 3;
 }
-/* install button sits to the LEFT of the theme toggle (44px button + 6px gap) */
+/* install pill — icon + "Install" label, to the LEFT of the theme toggle (44px button + 6px gap) */
 .login-install {
   position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 64px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 14px;
+  border: 1.5px solid var(--text); border-radius: 999px;
+  background: var(--canvas); color: var(--text);
+  font-size: 14px; font-weight: 700; line-height: 1;
+  transition: transform 0.1s ease, background 0.15s ease;
 }
+.login-install:active { transform: scale(0.96); background: var(--raised); }
+.login-install svg { flex: none; }
 
 /* install fallback — browsers without the prompt API (e.g. iOS): one useful line, nothing else */
 .install-help {

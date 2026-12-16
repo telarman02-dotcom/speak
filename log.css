@@ -8,19 +8,9 @@
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
 }
-.log-top .seg { flex: 1; min-width: 0; }
-
-/* mastered toggle — sits at the right of the top row (weak-words view) */
-.mastered-chip {
-  flex: none;
-  min-height: 40px; padding: 0 12px;
-  border: 1.5px solid var(--line-strong); border-radius: 999px;
-  background: var(--surface); color: var(--text);
-  font-size: 13px; font-weight: 700; white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
-}
-.mastered-chip[aria-pressed="true"] { background: var(--text); color: var(--canvas); }
-.mastered-chip:active { transform: scale(0.97); }
+.log-top .seg { flex: 1; min-width: 0; gap: 2px; padding: 2px; }
+/* 4 segments must fit one line each at 390px — scoped tightening (base .seg-btn stays 13px elsewhere) */
+.log-top .seg-btn { padding: 0 4px; font-size: 11px; white-space: nowrap; }
 
 .log-stats { flex: none; background: var(--canvas); border-bottom: 1px solid var(--line); }
 .log-stats .stat { padding: 12px 6px; }

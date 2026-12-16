@@ -8,12 +8,12 @@
 
 let C = null, root = null, utils = null;
 let h, icon, clear, append;
-let view = 'sessions';        // 'sessions' | 'words' | 'library'
+let view = 'sessions';        // 'sessions' | 'words' | 'mastered' | 'library'
 let sessions = [];
 let weak = [];
 let library = [];
 let stats = null;
-let showMastered = false;     // weak view: reveal the mastered list below the toggle
+
 
 const MASTER_AT = 5;          // auto-master streak (storage.js: greenStreak >= 5)
 
@@ -52,29 +52,19 @@ function render() {
   C.ui.setTitle('Log');
   C.ui.setActions([]);
 
+  // one big pill, four segments (order: Sessions, Weak words, Mastered, Library)
   const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Log view' },
     segBtn('sessions', 'Sessions'),
     segBtn('words', 'Weak words'),
+    segBtn('mastered', 'Mastered'),
     segBtn('library', 'Library'));
 
-  // top row: segments + the mastered toggle (right of the row, weak-words view only)
   const top = h('div', { class: 'log-top' }, seg);
-  if (view === 'words') {
-    const doneCount = weak.filter(function (w) { return w.mastered; }).length;
-    if (doneCount) {
-      const chip = h('button', {
-        class: 'mastered-chip', type: 'button',
-        'aria-pressed': String(showMastered),
-        'aria-label': 'Show mastered words'
-      }, 'Mastered (' + doneCount + ')');
-      chip.addEventListener('click', function () { showMastered = !showMastered; render(); });
-      top.appendChild(chip);
-    }
-  }
 
   const body = h('div', { class: 'log-body' });
   if (view === 'sessions') renderSessions(body);
   else if (view === 'words') renderWords(body);
+  else if (view === 'mastered') renderMastered(body);
   else renderLibrary(body);
 
   root.appendChild(h('div', { class: 'log-screen' },
@@ -256,19 +246,36 @@ function timeLabel(ts) {
 
 function renderWords(body) {
   const active = weak.filter(function (w) { return !w.mastered; });
-  const done = weak.filter(function (w) { return w.mastered; });
 
   if (!weak.length) {
     body.appendChild(h('div', { class: 'placeholder' },
       h('h2', {}, 'No weak words')));
     return;
   }
+  if (!active.length) {
+    body.appendChild(h('div', { class: 'placeholder' },
+      h('h2', {}, 'All words mastered'),
+      h('p', {}, 'Switch to Mastered to review them.')));
+    return;
+  }
 
   const list = h('div', { class: 'log-list' });
   active.forEach(function (w) { list.appendChild(wordRow(w)); });
-  // mastered words appear below the active list — toggled by the "Mastered (N)" chip in the top row
-  if (showMastered) done.forEach(function (w) { list.appendChild(wordRow(w)); });
+  body.appendChild(list);
+}
 
+function renderMastered(body) {
+  const done = weak.filter(function (w) { return w.mastered; });
+
+  if (!done.length) {
+    body.appendChild(h('div', { class: 'placeholder' },
+      h('h2', {}, 'No mastered words yet'),
+      h('p', {}, 'Words master after 5 correct sessions.')));
+    return;
+  }
+
+  const list = h('div', { class: 'log-list' });
+  done.forEach(function (w) { list.appendChild(wordRow(w)); });
   body.appendChild(list);
 }
 
