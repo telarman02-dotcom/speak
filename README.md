@@ -2,9 +2,10 @@
 
 English speaking practice app: **Shadow · Read · Slice · Log**. Mobile-first PWA, no build step, no framework — plain HTML/CSS/ES modules.
 
-## Latest (round-15)
+## Latest (round-17)
 
-- **Login** — one-tap: **Sign in with [Google]** (demo identity; Firebase config fill karte hi real) ya **Continue without signing in** (warning popup: data sirf isi browser me, cookies/site-data clear = delete; Cancel/Confirm ke baad hi app khulta hai)
+- **Mic permission popup** — mic block ho ya abhi tak na mili: patli text-line ki jagah branded sheet. Fresh users = one-tap "Allow microphone" (Chrome ka native prompt); blocked users = numbered steps (browser tab vs installed app dono ke liye) + app khud permission watch karta hai (poll + tab-switch) — allow hote hi modal band aur session auto-resume
+- **Login** — one-tap: **Sign in with [Google]** (demo identity, koi password nahi) ya **Continue without signing in** (warning popup: data sirf isi browser me, cookies/site-data clear = delete; Cancel/Confirm ke baad hi app khulta hai)
 - **Install pill** — login top-right: tap → browser ka native PWA install popup
 - **Log** — ek big pill me 4 segments: Sessions / Weak words / Mastered / Library (sab single-line, aligned); Mastered = apna view
 - **Sheets vs tabbar** — sheet hamesha floating bar ke upar ruk-ta hai (16px gap), bar backdrop ke upar visible (z: backdrop 30 < bar 45 < sheet 50)
@@ -16,7 +17,7 @@ English speaking practice app: **Shadow · Read · Slice · Log**. Mobile-first 
 
 - **App loader** — glowing-orb boot animation (AI-loader style)
 - **Login screen** — top par bada "Diction" headline + "speak up!" script accent + app stickers (mic, bubble, Aa, headphones, zap), neeche **Sign in with Google** + **Continue without signing in** (warning popup ke saath)
-- **Auth** — Firebase Auth (REST, no SDK bundle) with automatic **demo/local fallback** jab tak config fill nahi kiya
+- **Auth** — session gate only: Google (demo identity) ya guest, local device par; koi password kabhi store nahi hota
 - **Pill bottom-nav** — bottom-nav-bar reference: active tab par label expand hota hai
 - **Dark / Light / System theme** — single icon toggle (login top-right + har tab ke topbar mein), poore app par lagu
 - **Buttons** — flat, hard border, **no shadows**; hover/press states only
@@ -32,29 +33,22 @@ English speaking practice app: **Shadow · Read · Slice · Log**. Mobile-first 
 | `style.css` | Design system: mono theme tokens, buttons, pill tabbar, sheets, toasts |
 | `login.css` | Login screen (stickers, form, animations) |
 | `theme.js` | Theme state (system/light/dark), first-paint par apply |
-| `auth.js` | signIn/signOut — Firebase REST ya local demo mode |
-| `firebase-config.js` | **Yahan apna Firebase config fill karo** |
+| `auth.js` | session gate: init/signOut + Google (demo) / guest sign-in |
+| `firebase-config.js` | Placeholder for a future real Firebase/Google setup (aaj empty = demo mode) |
 | `app.js` | Boot, auth gate, 4-tab routing, sheets, sessions, settings |
 | `log.js` / `log.css` | Log tab |
 | `shadowing/teleprompter/slice` | Original modules (logic mostly unchanged) |
 | `sw.js` | Service worker (offline shell) |
 
-## Firebase setup (jab ready ho)
+## Firebase (future)
 
-1. [Firebase Console](https://console.firebase.google.com) → Project → Authentication → Sign-in method → **Email/Password enable** karo
-2. Project settings → Your apps → Web app → config copy karo
-3. `firebase-config.js` me paste karo:
+Aaj app **demo mode** me chalta hai: "Sign in with [Google]" ek instant local identity hai, guest bina login ke — koi password liya ya store nahi jaata. Real Google sign-in add karne ka plan:
 
-```js
-export const firebaseConfig = {
-  apiKey: "AIza...",
-  authDomain: "your-app.firebaseapp.com",
-  projectId: "your-app",
-  appId: "1:xxx:web:xxx"
-};
-```
+1. [Firebase Console](https://console.firebase.google.com) → Authentication → Sign-in method → **Google enable** karo
+2. Project settings → Your apps → Web app → config copy karke `firebase-config.js` me paste karo
+3. `auth.js` me `googleSignIn()` ke liye Firebase Google flow (popup/redirect) wire karo
 
-Tab tak config empty hai → app **Demo mode** me chalega (login sirf usi device par save hota hai). Config fill karte hi real Firebase Auth on ho jayega — code change nahi karna.
+Jab tak wo nahi hota, `firebase-config.js` empty rehne do — app waise hi theek chalta hai.
 
 ## Run locally
 
