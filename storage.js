@@ -11,6 +11,7 @@
  *          { missed: { word: count } | ['word','word'], green: ['word', ...] }   or a plain array of missed words
  *   getSessions() / deleteSession(id)
  *   getWeakWords({ includeMastered }) -> sorted list; setMastered(word, bool)
+ *   addWeakWords([word, ...])    -> +1 missCount per word (un-masters it) — Shadow's wrong words
  *   getStats() -> stats + activeStreak + weakWordCount;  saveSettings({fontSize, acceptHomophones})
  *   exportBackup() -> JSON string;  importBackup(file) / importBackupText(text) -> counts
  *   isPersistent() -> false if the browser blocks localStorage (data then lives in memory only)
@@ -353,6 +354,25 @@ export async function setMastered(word, flag) {
     if (!e) return;
     e.mastered = !!flag;
     if (!flag) e.greenStreak = 0;
+  });
+}
+
+/** Words spoken wrongly (not in the sentence) — bumped into the Weak bank immediately,
+    without waiting for a session save. Same entry shape as saveSession's missed words. */
+export async function addWeakWords(words) {
+  const list = Array.isArray(words) ? words : [];
+  const now = Date.now();
+  transact(['weakWords'], function (db) {
+    for (const w of list) {
+      const key = sanitizeWordKey(w);
+      if (!key) continue;
+      const e = db.weakWords.get(key) || { schemaVersion: 1, word: String(w).toLowerCase().slice(0, 40), missCount: 0, greenStreak: 0, lastMissedAt: null, mastered: false };
+      e.missCount += 1;
+      e.greenStreak = 0;
+      e.mastered = false;
+      e.lastMissedAt = now;
+      db.weakWords.set(key, e);
+    }
   });
 }
 

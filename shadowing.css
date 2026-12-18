@@ -53,6 +53,8 @@
   margin: 0; font-size: 23px; line-height: 1.45; font-weight: 600;
   letter-spacing: -0.01em; overflow-wrap: anywhere;
 }
+.char-sentence .cw { transition: color 0.15s ease; }        /* word spans — matched words light up live */
+.char-sentence .cw.is-ok { color: var(--ok); }
 
 .you-body { display: flex; flex-direction: column; gap: 10px; }
 .you-hint { margin: 0; font-size: 14px; color: var(--muted); min-height: 20px; }

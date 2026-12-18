@@ -172,11 +172,18 @@ function openMicModal(view, onGranted) {
     h('p', { class: 'mic-why' }, 'Diction needs the microphone to hear you and score your speaking.'),
     askHint);
 
+  /* Mic permission lives in Chrome's per-site settings for THIS origin — never in
+     Android's App info (WebAPKs get no mic entry there until Android prompts once,
+     and Chrome short-circuits while the site itself is blocked). So both surfaces
+     walk the user through Chrome site settings, with the exact address to open. */
+  const site = location.host + (location.pathname === '/' ? '' : location.pathname);
   const steps = standalone
-    ? ['Long-press the Diction icon \u2192 App info', 'Permissions \u2192 Microphone', 'Choose Allow', 'Come back here \u2014 it resumes by itself']
-    : ['Tap the lock icon in Chrome\u2019s address bar', 'Open Site settings', 'Microphone \u2192 Allow', 'Come back here \u2014 it resumes by itself'];
+    ? ['Open this site in Chrome: ' + site, 'Tap the site icon (lock) in the address bar \u2192 Site settings', 'Microphone \u2192 Allow', 'Come back here \u2014 it resumes by itself']
+    : ['Tap the site icon (lock) in Chrome\u2019s address bar', 'Open Site settings', 'Microphone \u2192 Allow', 'Come back here \u2014 it resumes by itself'];
   const deniedView = h('div', { hidden: true },
-    h('p', { class: 'mic-why' }, 'Chrome has Diction\u2019s microphone blocked. Allow it once:'),
+    h('p', { class: 'mic-why' }, standalone
+      ? 'App info won\u2019t show the mic option \u2014 allow it in Chrome for ' + site + ':'
+      : 'Chrome has Diction\u2019s microphone blocked. Allow it once:'),
     h('ol', { class: 'mic-steps' }, steps.map(function (s) { return h('li', {}, s); })));
 
   const actionBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Allow microphone');

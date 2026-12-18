@@ -4,13 +4,16 @@
  */
 
 import { speakAsync, cancelSpeech, ttsSupported, listVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer, EndOfSpeech, watchLevel } from './speech.js';
+import { Matcher } from './matcher.js';
+import { createRecognizer } from './recognizer.js';
 
 /** Timing knobs (exported so tests can shorten them). */
 export const TIMING = {
   preSpeakMs: 450, guardMs: 250, breathMs: 300,
   baseMs: 1200, perWordMs: 350, minTurnMs: 1500, maxTurnMs: 6000,   // time to repeat a sentence: short sentence = short wait
   followFactor: 1.2, followPadMs: 600, maxAdaptiveMs: 15000,         // long sentence: voice time x 1.2 + 0.6 s
-  silenceMs: 850, minSpeechMs: 350, hardCapFactor: 1.8              // moves on once you stop speaking
+  silenceMs: 850, minSpeechMs: 350, hardCapFactor: 1.8,             // moves on once you stop speaking
+  matchDoneMs: 700                                                   // fully matched → wrap the turn up this soon
 };
 
 const JOINERS = new Set(['and', 'but', 'or', 'so', 'because', 'which', 'that', 'while', 'when', 'as', 'if', 'although',
@@ -71,14 +74,14 @@ export function shorten(sentences, maxWords, targetWords) {
   return out;
 }
 
-const SPEEDS = [0.75, 0.85, 1.0];
+const SPEEDS = [1, 1.5, 2];
 const TAGS = ['Got stuck', 'Too fast', 'Grammar', 'Good flow'];
 
 let C = null;              // ctx
 let root = null;
 let topics = [];
 let selectedId = null;     // survives tab switches
-let speed = 0.85;          // survives tab switches
+let speed = 1;             // default 1x — mount() resets it on every Shadow entry
 let voiceName = '';        // chosen TTS voice ('' = automatic)
 let S = null;              // active session
 let R = null;              // finished session waiting in the result sheet
@@ -98,6 +101,7 @@ export async function mount(container, ctx) {
   ctx.ui.setActions([plusBtn()]);
   try { voiceName = (await ctx.storage.getStats()).voiceName || ''; } catch (e) { voiceName = ''; }
   await loadTopics();
+  speed = 1;                 // every visit to Shadow starts at 1x
   renderIdle();
 }
 
@@ -155,7 +159,7 @@ function renderIdle() {
     seg.appendChild(h('button', {
       class: 'seg-btn', type: 'button', 'aria-pressed': String(sp === speed),
       on: { click: function () { speed = sp; renderIdle(); } }
-    }, sp.toFixed(2).replace(/0$/, '') + 'x'));
+    }, String(sp) + 'x'));
   });
 
   const card = h('div', { class: 'card shadow-card' },
@@ -228,7 +232,8 @@ async function startSession(btn) {
     token: 1, paused: false, ended: false,
     topic: topic, sentences: topic.sentences.slice(), speed: speed,
     index: 0, done: new Set(), clips: [],
-    sw: new utils.Stopwatch(), rec: null, stream: null, ui: null,
+    sw: new utils.Stopwatch(), rec: null, stream: null, speech: null, ui: null,
+    weak: new Set(),                // wrong spoken words → Weak bank at session end
     micJustClosed: true             // the mic probe just closed → first sentence waits for the speaker
   };
   whenVoicesReady();                // warm the voice list so the first sentence never waits for it
@@ -286,8 +291,27 @@ function showSentence(i) {
   const u = S.ui;
   const total = S.sentences.length;
   u.counter.textContent = 'Sentence ' + (i + 1) + ' of ' + total;
-  u.sentence.textContent = String(S.sentences[i]);   // plain text — no word highlight
+  u.spans = renderWords(u.sentence, String(S.sentences[i]));   // word spans — turn matching lights them green
   setWaveIdle();
+}
+
+/* Original text kept verbatim; every script token gets its own span, aligned with
+   Matcher state indexes, so the turn can paint matched words live. */
+function renderWords(el, text) {
+  clear(el);
+  const spans = [];
+  let cursor = 0;
+  utils.scriptTokens(text).forEach(function (tk) {
+    const at = text.indexOf(tk.raw, cursor);
+    if (at < 0) { spans.push(null); return; }            // not locatable (rare) — stays plain, index kept
+    if (at > cursor) append(el, text.slice(cursor, at));
+    const sp = h('span', { class: 'cw' }, tk.raw);
+    el.appendChild(sp);
+    spans.push(sp);
+    cursor = at + tk.raw.length;
+  });
+  if (cursor < text.length) append(el, text.slice(cursor));
+  return spans;
 }
 
 /* ===================== waveform =====================
@@ -426,6 +450,47 @@ async function yourTurn(i, token, spokeMs) {
   const meter = stream ? watchLevel(stream, function (rms) { gate.push(rms, performance.now()); }, 50) : null;
   if (stream) startWave(stream);                                   // live waveform while you speak
 
+  /* Best-effort word matching (hybrid): SpeechRecognition runs alongside the
+     recorder. One mic, two consumers — on devices where that fights, the
+     recognizer errors out, matching drops for this turn, and the replay
+     recording is untouched. Matched words light up live; the turn wraps up
+     soon after the whole sentence is matched. */
+  const matcher = new Matcher(utils.scriptTokens(st.sentences[i]), { acceptHomophones: C.settings.acceptHomophones });
+  const vocab = utils.normalizeSpoken(st.sentences[i]);
+  let matchDoneAt = 0;
+  function paintMatch() {
+    const u = S && S.ui;
+    if (!u || !u.spans) return;
+    matcher.states.forEach(function (s, j) {
+      const sp = u.spans[j];
+      if (sp) sp.classList.toggle('is-ok', s === 'green');
+    });
+  }
+  function stopMatch() {
+    if (st.speech) { const r = st.speech; st.speech = null; try { r.destroy(); } catch (e) { /* ignore */ } }
+  }
+  const recognizer = createRecognizer({
+    lang: 'en-IN', revise: true,
+    onWords: function (words) {
+      if (!isAlive(token)) return;
+      matcher.feed(words);
+      paintMatch();
+      // Weak rule = WRONG words only: spoken, yet nothing in this sentence matches
+      // it (homophones count as a match). Silence or partial speech adds nothing.
+      for (const w of words) {
+        let wrong = true;
+        for (let v = 0; v < vocab.length; v++) {
+          if (utils.wordMatches(vocab[v], w, true)) { wrong = false; break; }
+        }
+        if (wrong) st.weak.add(w);
+      }
+      if (!matchDoneAt && matcher.done) matchDoneAt = performance.now();
+    },
+    onError: function () { stopMatch(); },     // permission-class failure → drop matching only, recorder safe
+    onGiveUp: function () { stopMatch(); }     // flaky/busy mic → drop matching only, recorder safe
+  });
+  try { st.speech = recognizer; recognizer.start(); } catch (e) { stopMatch(); }
+
   // End the turn the moment you stop: 0.85 s of quiet after your speech → next sentence.
   // No fixed progress bar to wait for; the timer below only catches "never spoke at all".
   const t0 = performance.now();
@@ -433,6 +498,7 @@ async function yourTurn(i, token, spokeMs) {
     if (!isAlive(token)) break;                                  // paused/stopped: do not touch the UI again
     const now = performance.now();
     const el = now - t0;
+    if (matchDoneAt && now - matchDoneAt >= TIMING.matchDoneMs) break;   // fully matched → next sentence
     if (meter) {
       if (gate.shouldEnd(now)) break;                                  // you spoke, then went quiet
       if (el >= turnMs && gate.silentFor(now, 400)) break;             // you never spoke: time is up
@@ -442,6 +508,7 @@ async function yourTurn(i, token, spokeMs) {
   }
   stopWave();
   if (meter) meter.stop();
+  stopMatch();                                              // release the recognizer before the mic closes
 
   // Close the mic completely before the next sentence is spoken (prevents Android's volume drop).
   const blob = rec ? await rec.stop() : null;
@@ -455,6 +522,7 @@ async function yourTurn(i, token, spokeMs) {
 
 function abortRecording() {
   if (!S) return;
+  if (S.speech) { try { S.speech.destroy(); } catch (e) { /* ignore */ } S.speech = null; }
   if (S.rec) { try { S.rec.cancel(); } catch (e) { /* ignore */ } S.rec = null; }
   if (S.stream) { stopStream(S.stream); S.stream = null; }
 }
@@ -491,6 +559,7 @@ function hardStop() {
   const st = S;
   st.ended = true; st.token++;
   cancelSpeech(); stopWave(); abortRecording();
+  if (st.weak && st.weak.size) { try { C.storage.addWeakWords(Array.from(st.weak)); } catch (e) { /* best effort */ } }
   S = null;
   try { C.ui.session.exit(); } catch (e) { /* ignore */ }
 }
@@ -506,6 +575,8 @@ function endSession(early) {
   abortRecording();
   C.ui.session.exit();
   S = null;
+
+  if (st.weak && st.weak.size) { try { C.storage.addWeakWords(Array.from(st.weak)); } catch (e) { console.warn('weak words save failed', e); } }
 
   const done = Array.from(st.done).sort(function (a, b) { return a - b; });
   renderIdle();
