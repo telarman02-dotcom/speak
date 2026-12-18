@@ -276,7 +276,7 @@ function startRound(opts) {
   S.rec = createRecognizer({
     lang: 'en-IN', revise: true,
     onWords: onWords, onStatus: setStatus,
-    onError: function () { C.ui.micDenied(); C.ui.session.pause(); },
+    onError: function () { C.ui.session.pause(); C.ui.micDenied(function () { C.ui.session.resume(); }); },
     // keep trying during a round instead of silently giving up mid-game
     onGiveUp: function () {
       const st = S;

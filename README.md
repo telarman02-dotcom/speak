@@ -2,19 +2,20 @@
 
 English speaking practice app: **Shadow · Read · Slice · Log**. Mobile-first PWA, no build step, no framework — plain HTML/CSS/ES modules.
 
-## Latest (round-4)
+## Latest (round-15)
 
-- **Uniform session docks** — har tab ek jaisa: Pause/Resume left, Finish/Stop right (dono red)
-- **Shadow** — status pill + "Sentence n of total" ek hi row; live mic waveform; turn ab aapke rukne par hi end (0.85s silence)
-- **Slice** — Cut/Missed/Streak ab ek chhote pill me (Listening ke bagal)
-- **Karaoke word-highlight hata** — sentences plain text; Read me scroll word-reveal rehta hai
-- **Tab bar** — active tab ka pill andar inset (4px/8px margins)
+- **Login** — one-tap: **Sign in with [Google]** (demo identity; Firebase config fill karte hi real) ya **Continue without signing in** (warning popup: data sirf isi browser me, cookies/site-data clear = delete; Cancel/Confirm ke baad hi app khulta hai)
+- **Install pill** — login top-right: tap → browser ka native PWA install popup
+- **Log** — ek big pill me 4 segments: Sessions / Weak words / Mastered / Library (sab single-line, aligned); Mastered = apna view
+- **Sheets vs tabbar** — sheet hamesha floating bar ke upar ruk-ta hai (16px gap), bar backdrop ke upar visible (z: backdrop 30 < bar 45 < sheet 50)
+- **"+" sheets uniform** — Shadow/Read/Slice: input + textarea + PASTE FROM CLIPBOARD + SAVE (koi labels/helper nahi); header har tab ka context ke hisaab se
+- **PWA colors** — manifest `#0C0C0E`: installed app me white area nahi
 - Buttons par box-shadow nahi — sirf hover/press states
 
 ## Kya naya hai (v2)
 
 - **App loader** — glowing-orb boot animation (AI-loader style)
-- **Login screen** — top par bada "Diction" headline + script accent + app stickers (mic, bubble, Aa, headphones, zap), neeche sirf **email + password** sign-in (pro-sign-in-animation style)
+- **Login screen** — top par bada "Diction" headline + "speak up!" script accent + app stickers (mic, bubble, Aa, headphones, zap), neeche **Sign in with Google** + **Continue without signing in** (warning popup ke saath)
 - **Auth** — Firebase Auth (REST, no SDK bundle) with automatic **demo/local fallback** jab tak config fill nahi kiya
 - **Pill bottom-nav** — bottom-nav-bar reference: active tab par label expand hota hai
 - **Dark / Light / System theme** — single icon toggle (login top-right + har tab ke topbar mein), poore app par lagu
@@ -71,5 +72,5 @@ Kisi bhi static host par: **GitHub Pages / Netlify / Vercel** — bas same files
 ## Notes
 
 - Login sirf gate hai — practice data (texts, sessions, weak words) device par hi rehta hai (localStorage), chahe login ho ya na ho.
-- Sign-in par pehli baar account automatically ban jata hai (sirf email+password, koi aur option nahi).
+- Sign-in one-tap hai: Google (demo identity jab tak Firebase config na ho) ya guest mode (bina login, warning popup ke baad).
 - Theme switch login screen ke top-right pill se aur Settings se — dono jagah se.

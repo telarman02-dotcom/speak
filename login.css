@@ -81,7 +81,7 @@
   color: var(--text);
 }
 .login-script {
-  margin: -6px 0 0; /* tucks up into the Diction lockup */
+  margin: -2px 0 0; /* clean gap under Diction — no collision, no float */
   font-family: "Pacifico", "Segoe Script", "Bradley Hand", cursive;
   font-size: clamp(30px, 9vw, 40px);
   font-weight: 400; line-height: 1.25;

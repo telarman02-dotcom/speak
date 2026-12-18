@@ -256,7 +256,7 @@ function startReading() {
     lang: 'en-IN',
     onWords: onWords,
     onStatus: setStatus,
-    onError: function () { C.ui.micDenied(); C.ui.session.pause(); },
+    onError: function () { C.ui.session.pause(); C.ui.micDenied(function () { C.ui.session.resume(); }); },
     onGiveUp: function () { C.ui.session.pause(); }
   });
   S.rec.start();

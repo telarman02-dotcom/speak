@@ -9,7 +9,7 @@
  *   ui.setTitle(text)              ui.setActions([nodes])        ui.toast(text, ms)
  *   ui.openSheet({title, body, footer, onClose}) -> { close() }  ui.confirm({...}) -> Promise<boolean>
  *   ui.session.enter({ pause(reason), resume() })  ui.session.exit()  ui.session.pause()
- *   ui.openSettings()              ui.micDenied()                ui.notice(text)
+ *   ui.openSettings()              ui.micDenied(onGranted)       ui.notice(text)
  *   ui.loadCss(href)               ui.registerCleanup(fn) -> off ui.onSettingsChange(fn) -> off
  *   ctx.audio                      shared TempAudioStore (RAM audio only, wiped automatically)
  */
@@ -131,8 +131,116 @@ function showNotice(text) {
 }
 function hideNotice() { els.notice.hidden = true; clear(els.notice); }
 
-function micDenied() {
-  showNotice('Microphone is blocked. Tap the settings icon in the Chrome address bar, set Microphone to Allow, then try again.');
+/* ---- microphone permission modal ----
+   Chrome never re-shows its native prompt after the user picked "Block" (a site
+   may not re-ask), so the modal has two views:
+   'ask'    → state is still 'prompt': one tap fires Chrome's native prompt.
+   'denied' → numbered steps for the actual surface (browser tab vs installed
+              app) plus a live watch (poll + visibilitychange): the moment the
+              grant appears the modal closes itself and runs the pending action
+              (start / resume) — the user never has to tap anything after Allow. */
+let micModal = null;
+
+function micPermissionState() {
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      return navigator.permissions.query({ name: 'microphone' }).then(
+        function (st) { return st.state; },
+        function () { return null; }
+      );
+    }
+  } catch (e) { /* unsupported */ }
+  return Promise.resolve(null);
+}
+
+function micDenied(onGranted) {
+  if (micModal) { if (onGranted) micModal.onGranted = onGranted; return; }
+  micPermissionState().then(function (state) {
+    if (micModal) { if (onGranted) micModal.onGranted = onGranted; return; }
+    openMicModal(state === 'denied' ? 'denied' : 'ask', onGranted);
+  });
+}
+
+function openMicModal(view, onGranted) {
+  micModal = { onGranted: onGranted };
+  let closed = false, sheet = null, poll = null;
+  const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+
+  const askHint = h('p', { class: 'mic-hint', hidden: true },
+    'No popup? This window can\u2019t use the mic \u2014 open Diction directly (the installed app or GitHub) and try there.');
+  const askView = h('div', {},
+    h('p', { class: 'mic-why' }, 'Diction needs the microphone to hear you and score your speaking.'),
+    askHint);
+
+  const steps = standalone
+    ? ['Long-press the Diction icon \u2192 App info', 'Permissions \u2192 Microphone', 'Choose Allow', 'Come back here \u2014 it resumes by itself']
+    : ['Tap the lock icon in Chrome\u2019s address bar', 'Open Site settings', 'Microphone \u2192 Allow', 'Come back here \u2014 it resumes by itself'];
+  const deniedView = h('div', { hidden: true },
+    h('p', { class: 'mic-why' }, 'Chrome has Diction\u2019s microphone blocked. Allow it once:'),
+    h('ol', { class: 'mic-steps' }, steps.map(function (s) { return h('li', {}, s); })));
+
+  const actionBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Allow microphone');
+
+  function setView(next) {
+    view = next;
+    askView.hidden = view !== 'ask';
+    deniedView.hidden = view !== 'denied';
+    actionBtn.textContent = view === 'ask' ? 'Allow microphone' : 'Check again';
+  }
+  function watch() {
+    micPermissionState().then(function (st) { if (!closed && st === 'granted') finish(true); });
+  }
+  function cleanup() {
+    if (closed) return;
+    closed = true;
+    clearInterval(poll);
+    document.removeEventListener('visibilitychange', onVis);
+    micModal = null;
+  }
+  function finish(ok) {
+    if (closed) return;
+    const cb = micModal && micModal.onGranted;
+    if (sheet) sheet.close(); else cleanup();
+    if (ok && cb) { try { cb(); } catch (e) { console.error(e); } }
+  }
+  function onVis() { if (!document.hidden) watch(); }
+
+  actionBtn.addEventListener('click', function () {
+    if (view === 'denied') {
+      micPermissionState().then(function (st) {
+        if (closed) return;
+        if (st === 'granted') finish(true);
+        else if (st === 'prompt' || st === null) setView('ask');
+        else toast('Still blocked \u2014 please follow the steps.');
+      });
+      return;
+    }
+    actionBtn.disabled = true;
+    let req;
+    try { req = navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { req = Promise.reject(e); }
+    req.then(function (stream) {
+      stream.getTracks().forEach(function (t) { t.stop(); }); /* grant-only probe — release immediately */
+      finish(true);
+    }, function () {
+      actionBtn.disabled = false;
+      micPermissionState().then(function (st) {
+        if (closed) return;
+        if (st === 'denied') setView('denied');
+        else askHint.hidden = false;
+      });
+    });
+  });
+
+  poll = setInterval(watch, 2000);
+  document.addEventListener('visibilitychange', onVis);
+  sheet = openSheet({
+    title: 'Microphone',
+    body: h('div', {}, askView, deniedView),
+    footer: actionBtn,
+    onClose: cleanup
+  });
+  setView(view);
 }
 
 function speechSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }

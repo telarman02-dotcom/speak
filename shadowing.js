@@ -218,7 +218,7 @@ async function startSession(btn) {
     stopStream(probe);
   } catch (e) {
     btn.disabled = false;
-    if (isMicDenied(e)) C.ui.micDenied(); else C.ui.toast('Could not open the microphone.', 3500);
+    if (isMicDenied(e)) C.ui.micDenied(function () { if (btn.isConnected && !btn.disabled) startSession(btn); }); else C.ui.toast('Could not open the microphone.', 3500);
     return;
   }
 
