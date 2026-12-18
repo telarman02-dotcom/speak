@@ -178,6 +178,17 @@ function openPackPicker() {
 function openAddWords() {
   const title = h('input', { class: 'input', type: 'text', maxlength: '60', placeholder: 'List name (e.g. My words)', 'aria-label': 'List name' });
   const text = h('textarea', { class: 'input', rows: '7', maxlength: '5000', placeholder: 'Type or paste words. Separate them with spaces, commas or new lines.', 'aria-label': 'Words' });
+  const pasteBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: async function () {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (!clip) throw new Error('empty');
+      text.value = clip.slice(0, 5000);
+      text.focus();
+    } catch (e) {
+      text.focus();
+      C.ui.toast('Long-press the box and tap Paste', 3200);
+    }
+  } } }, 'Paste from clipboard');
   const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Save');
   let sheet = null;
   saveBtn.addEventListener('click', async function () {
@@ -207,12 +218,13 @@ function openAddWords() {
       renderIdle();
     } catch (e) { saveBtn.disabled = false; C.ui.toast((e && e.message) || 'Could not save.', 4000); }
   });
+  /* Same clean layout as Shadow/Read "+": fields + paste + save (no labels/helper) */
   sheet = C.ui.openSheet({
     title: 'Add words',
     body: h('div', { class: 'stack', style: { gap: '16px' } },
-      h('div', { class: 'field' }, h('span', { class: 'caps' }, 'List name'), title),
-      h('div', { class: 'field' }, h('span', { class: 'caps' }, 'Words'), text),
-      h('p', { class: 'footnote', style: { margin: '0' } }, 'One word at a time, 4 to 24 letters. Shorter words are removed because they are hard to detect. Adding to a list that has the same name joins the words.')),
+      title,
+      text,
+      pasteBtn),
     footer: [saveBtn]
   });
 }

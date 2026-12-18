@@ -219,6 +219,22 @@ export async function signIn(email, password) {
   return { email: session.email };
 }
 
+/* One-tap "Sign in with Google": demo identity until a Firebase/Google
+   setup exists (firebase-config.js is empty today) — same instant entry. */
+export async function googleSignIn() {
+  session = { email: 'google-user@diction.app', local: true, provider: 'google', expiresAt: 0 };
+  writeJSON(AUTH_KEY, session);
+  return { email: session.email };
+}
+
+/* Guest: no sign-in at all — data lives only in this browser (the login
+   screen warns about that before we get here). */
+export async function guestSignIn() {
+  session = { email: 'guest@diction.app', local: true, guest: true, expiresAt: 0 };
+  writeJSON(AUTH_KEY, session);
+  return { email: session.email };
+}
+
 export async function signOut() {
   removeKey(AUTH_KEY);
   session = null;

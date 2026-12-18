@@ -499,18 +499,9 @@ function hideLogin() {
 }
 
 function bindLogin() {
-  const form = document.getElementById('loginForm');
-  const emailInput = document.getElementById('loginEmail');
-  const passInput = document.getElementById('loginPassword');
-  const peek = document.getElementById('loginPeek');
   const errEl = document.getElementById('loginError');
-  const submit = document.getElementById('loginSubmit');
-
-  peek.addEventListener('click', function () {
-    const showing = passInput.type === 'text';
-    passInput.type = showing ? 'password' : 'text';
-    peek.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
-  });
+  const googleBtn = document.getElementById('loginGoogle');
+  const guestBtn = document.getElementById('loginGuest');
 
   const themeBtn = document.getElementById('loginTheme');
   themeBtn.addEventListener('click', function () { themeAPI().toggle(); });
@@ -564,23 +555,39 @@ function bindLogin() {
   }
   function clearError() { errEl.hidden = true; errEl.textContent = ''; }
 
-  emailInput.addEventListener('input', clearError);
-  passInput.addEventListener('input', clearError);
-
-  form.addEventListener('submit', async function (e) {
-    e.preventDefault();
+  /* "Sign in with [G]" — one tap (demo identity until Firebase/Google is configured) */
+  googleBtn.addEventListener('click', async function () {
     clearError();
-    submit.disabled = true;
-    submit.classList.add('is-busy');
+    googleBtn.disabled = true;
+    googleBtn.classList.add('is-busy');
     try {
-      await auth.signIn(emailInput.value, passInput.value);
+      await auth.googleSignIn();
       enterApp();
     } catch (err) {
       showError((err && err.message) || 'Sign-in failed. Try again.');
-      submit.disabled = false;
-      submit.classList.remove('is-busy');
-      passInput.value = '';
-      passInput.focus();
+      googleBtn.disabled = false;
+      googleBtn.classList.remove('is-busy');
+    }
+  });
+
+  /* "Continue without signing in" — warn first, enter only on Confirm */
+  guestBtn.addEventListener('click', async function () {
+    clearError();
+    guestBtn.disabled = true;
+    try {
+      const confirmed = await confirmSheet({
+        title: 'Continue without signing in?',
+        message: 'Your data — including your Log history — is saved only in this browser. If you clear this browser\u2019s cookies or site data, it will be deleted for good. Without signing in, neither you nor Diction can recover it.',
+        confirmLabel: 'Confirm',
+        cancelLabel: 'Cancel',
+        danger: true
+      });
+      if (!confirmed) { guestBtn.disabled = false; return; }
+      await auth.guestSignIn();
+      enterApp();
+    } catch (err) {
+      showError((err && err.message) || 'Could not continue. Try again.');
+      guestBtn.disabled = false;
     }
   });
 }
