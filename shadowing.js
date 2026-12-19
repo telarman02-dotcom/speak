@@ -615,6 +615,7 @@ function openResultSheet() {
 
   const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Save Session');
   let sheet = null;
+  let saved = false;
   saveBtn.addEventListener('click', async function () {
     saveBtn.disabled = true;
     try {
@@ -624,6 +625,7 @@ function openResultSheet() {
         durationSec: res.durationSec, wordCount: res.words, wpm: null, accuracyPct: null,
         transcript: '', missedWords: [], note: Array.from(selected).join(', ')
       });
+      saved = true;
       C.ui.toast('Session saved');
       stopPlayback();
       sheet.close();
@@ -644,6 +646,13 @@ function openResultSheet() {
 
   sheet = C.ui.openSheet({
     title: 'Session Complete', body: body, footer: [saveBtn],
+    confirmClose: function () {
+      return saved ? true : C.ui.confirm({
+        title: 'Close without saving?',
+        message: 'This session is not saved yet. If you close now, it will not appear in your Log.',
+        confirmLabel: 'Close anyway', cancelLabel: 'Keep open', danger: true
+      });
+    },
     onClose: function () { try { player.pause(); } catch (e) { /* ignore */ } }
   });
 }
@@ -652,12 +661,13 @@ function openResultSheet() {
 
 function openAddText() {
   const title = h('input', { class: 'input', type: 'text', maxlength: '120', placeholder: 'Title (optional)', 'aria-label': 'Title' });
-  const text = h('textarea', { class: 'input', rows: '8', maxlength: '20000', placeholder: 'Paste or type the text you want to practice...', 'aria-label': 'Text to practice' });
+  const maxChars = (C.storage && C.storage.MAX_TEXT_CHARS) || 10000;
+  const text = h('textarea', { class: 'input', rows: '8', maxlength: String(maxChars), placeholder: 'Paste or type the text you want to practice...', 'aria-label': 'Text to practice' });
   const pasteBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: async function () {
     try {
       const clip = await navigator.clipboard.readText();
       if (!clip) throw new Error('empty');
-      text.value = clip.slice(0, 20000);
+      text.value = clip.slice(0, maxChars);
       text.focus();
     } catch (e) {
       text.focus();
@@ -674,12 +684,11 @@ function openAddText() {
     saveBtn.disabled = true;
     try {
       const parts = utils.chunkText(name, clean);
-      let firstId = null;
-      for (const part of parts) {
-        const saved = await C.storage.saveParagraph({ title: part.title, text: part.text, type: 'shadowing' });
-        if (!firstId) firstId = saved.id;
-      }
-      selectedId = firstId;
+      // all parts are saved together: either every part or none
+      const savedParts = await C.storage.saveParagraphs(parts.map(function (part) {
+        return { title: part.title, text: part.text, type: 'shadowing' };
+      }));
+      selectedId = savedParts[0].id;
       await loadTopics();
       C.ui.toast(parts.length > 1 ? 'Saved in ' + parts.length + ' parts' : 'Saved');
       sheet.close();

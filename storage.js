@@ -5,6 +5,7 @@
  * Public API
  *   getParagraphs(type?)            -> paragraphs (newest first), type: 'teleprompter' | 'shadowing' | 'words'
  *   saveParagraph({title,text,type,sentences?}) -> saved paragraph (id/createdAt added)
+ *   saveParagraphs([{...}, ...])    -> saved paragraphs; ALL or NOTHING (used for long texts saved in parts)
  *   renameParagraph(id, title) / deleteParagraph(id)
  *   saveSession(session, extra?)    -> { session, stats }
  *        extra (optional, teleprompter only):
@@ -28,6 +29,16 @@ const MODES = ['shadow', 'teleprompter', 'slice'];
 const TYPES = ['teleprompter', 'shadowing', 'words'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
+/* ---- per-user limits ----
+ * Sized for the Firebase free tier (1 GiB total, 1 MiB per document). The same numbers go into the
+ * Firestore security rules later, because limits that live only in the app can be bypassed. */
+export const MAX_SESSIONS = 300;           // newest kept, older removed automatically (streak and totals live in stats)
+export const MAX_TRANSCRIPT_CHARS = 600;   // saved transcript per session
+export const MAX_MISSED_PER_SESSION = 100; // missed words listed per session (the weak-words bank still gets all of them)
+export const MAX_LIBRARY_ITEMS = 150;      // saved items; a long paste is saved as several ~100-150 word parts and each part counts
+export const MAX_TEXT_CHARS = 10000;       // one pasted text
+export const MAX_WEAK_WORDS = 300;
 
 export class StorageError extends Error {
   constructor(message) { super(message); this.name = 'StorageError'; }
@@ -72,7 +83,37 @@ function load() {
     weakWords: new Map(weak && typeof weak === 'object' && !Array.isArray(weak) ? Object.entries(weak) : []),
     stats: Object.assign({}, DEFAULT_STATS, stats && typeof stats === 'object' ? stats : {})
   };
+  enforceLimits(mem);
   return mem;
+}
+
+/** Weak words: keep NOT-mastered first, then the most recently missed. Anything beyond MAX_WEAK_WORDS drops off the end. */
+function pruneWeak(db) {
+  if (db.weakWords.size <= MAX_WEAK_WORDS) return;
+  const list = Array.from(db.weakWords.entries());
+  list.sort(function (a, b) {
+    const x = a[1] || {}, y = b[1] || {};
+    if (!!x.mastered !== !!y.mastered) return x.mastered ? 1 : -1;
+    return (y.lastMissedAt || 0) - (x.lastMissedAt || 0) || (y.missCount || 0) - (x.missCount || 0);
+  });
+  db.weakWords = new Map(list.slice(0, MAX_WEAK_WORDS));
+}
+
+/** Newest MAX_SESSIONS sessions only. */
+function pruneSessions(db) {
+  if (db.sessions.length <= MAX_SESSIONS) return;
+  db.sessions = db.sessions.slice().sort(function (a, b) { return ((a && a.createdAt) || 0) - ((b && b.createdAt) || 0); }).slice(-MAX_SESSIONS);
+}
+
+/** Applied in memory when data is loaded (older data from before the limits). It reaches storage with the next save. */
+function enforceLimits(db) {
+  pruneSessions(db);
+  db.sessions.forEach(function (x) {
+    if (!x || typeof x !== 'object') return;
+    if (typeof x.transcript === 'string' && x.transcript.length > MAX_TRANSCRIPT_CHARS) x.transcript = x.transcript.slice(0, MAX_TRANSCRIPT_CHARS);
+    if (Array.isArray(x.missedWords) && x.missedWords.length > MAX_MISSED_PER_SESSION) x.missedWords = x.missedWords.slice(0, MAX_MISSED_PER_SESSION);
+  });
+  pruneWeak(db);
 }
 
 function serialize(name) {
@@ -138,7 +179,7 @@ function strList(v, maxItems, maxLen) {
 
 function cleanParagraph(p) {
   if (!p || typeof p !== 'object') return null;
-  const text = str(p.text, 20000).trim();
+  const text = str(p.text, MAX_TEXT_CHARS).trim();
   const title = str(p.title, 120).trim();
   if (!text || !title) return null;
   const type = TYPES.indexOf(p.type) >= 0 ? p.type : 'teleprompter';
@@ -177,8 +218,8 @@ function cleanSession(x) {
     wordCount: num(x.wordCount, 0, 100000, 0),
     wpm: num(x.wpm, 0, 1000, null),
     accuracyPct: num(x.accuracyPct, 0, 100, null),
-    transcript: str(x.transcript, 20000),
-    missedWords: strList(x.missedWords, 500, 40),
+    transcript: str(x.transcript, MAX_TRANSCRIPT_CHARS),
+    missedWords: strList(x.missedWords, MAX_MISSED_PER_SESSION, 40),
     note: str(x.note, 300)
   };
 }
@@ -209,7 +250,7 @@ function cleanStats(s) {
     longestStreak: num(o.longestStreak, 0, 100000, 0),
     lastPracticeDate: DATE_RE.test(o.lastPracticeDate) ? o.lastPracticeDate : '',
     totalSessions: num(o.totalSessions, 0, 1e7, 0),
-    fontSize: num(o.fontSize, 16, 40, 25),
+    fontSize: num(o.fontSize, 16, 40, DEFAULT_STATS.fontSize),
     acceptHomophones: o.acceptHomophones !== false,
     voiceName: str(o.voiceName, 120)
   };
@@ -222,14 +263,41 @@ export async function getParagraphs(type) {
   return clone(list.slice().sort(function (a, b) { return b.createdAt - a.createdAt; }));
 }
 
+function ensureRoom(db, extra) {
+  if (db.paragraphs.length + extra > MAX_LIBRARY_ITEMS) {
+    throw new StorageError('Your library is full (' + MAX_LIBRARY_ITEMS + ' saved items). Delete some texts in Log > Library first.');
+  }
+}
+
 export async function saveParagraph(input) {
   const rec = cleanParagraph(Object.assign({}, input, { id: input && input.id ? input.id : uid('p') }));
   if (!rec) throw new StorageError('A title and some text are required.');
   transact(['paragraphs'], function (db) {
     const i = db.paragraphs.findIndex(function (p) { return p.id === rec.id; });
-    if (i >= 0) db.paragraphs[i] = rec; else db.paragraphs.push(rec);
+    if (i >= 0) db.paragraphs[i] = rec;
+    else { ensureRoom(db, 1); db.paragraphs.push(rec); }
   });
   return clone(rec);
+}
+
+/** Save several items as ONE step: either every item is saved or none (a long text is saved in parts). */
+export async function saveParagraphs(inputs) {
+  const list = Array.isArray(inputs) ? inputs : [];
+  if (!list.length) return [];
+  const recs = list.map(function (inp) {
+    const rec = cleanParagraph(Object.assign({}, inp, { id: inp && inp.id ? inp.id : uid('p') }));
+    if (!rec) throw new StorageError('A title and some text are required.');
+    return rec;
+  });
+  transact(['paragraphs'], function (db) {
+    const fresh = recs.filter(function (r) { return !db.paragraphs.some(function (p) { return p.id === r.id; }); });
+    ensureRoom(db, fresh.length);
+    recs.forEach(function (rec) {
+      const i = db.paragraphs.findIndex(function (p) { return p.id === rec.id; });
+      if (i >= 0) db.paragraphs[i] = rec; else db.paragraphs.push(rec);
+    });
+  });
+  return clone(recs);
 }
 
 export async function renameParagraph(id, title) {
@@ -321,6 +389,9 @@ export async function saveSession(session, extra) {
     st.lastPracticeDate = today;
     st.longestStreak = Math.max(st.longestStreak, st.currentStreak);
     st.totalSessions += 1;
+
+    pruneSessions(db);   // keep the newest MAX_SESSIONS
+    pruneWeak(db);       // keep MAX_WEAK_WORDS (not-mastered, recently missed first)
   });
   return { session: clone(rec), stats: await getStats() };
 }
@@ -392,7 +463,7 @@ export async function exportBackup() {
 }
 
 function parseBackup(text) {
-  if (typeof text !== 'string' || text.length > MAX_IMPORT_BYTES) throw new StorageError('Backup file is larger than 2 MB.');
+  if (typeof text !== 'string' || new TextEncoder().encode(text).length > MAX_IMPORT_BYTES) throw new StorageError('Backup file is larger than 2 MB.');
   let data;
   try { data = JSON.parse(text); } catch (e) { throw new StorageError('This file is not valid JSON.'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new StorageError('This is not a Diction backup.');
@@ -402,13 +473,18 @@ function parseBackup(text) {
   if (!has('paragraphs') && !has('sessions') && !has('weakWords') && !has('stats')) throw new StorageError('This is not a Diction backup.');
 
   const out = {};
+  let trimmed = false;
   if (has('paragraphs')) {
     if (!Array.isArray(data.paragraphs)) throw new StorageError('Backup is damaged (paragraphs).');
-    out.paragraphs = data.paragraphs.slice(0, 500).map(cleanParagraph).filter(Boolean);
+    const all = data.paragraphs.slice(0, 5000).map(cleanParagraph).filter(Boolean);
+    if (all.length > MAX_LIBRARY_ITEMS) trimmed = true;
+    out.paragraphs = all.slice(0, MAX_LIBRARY_ITEMS);
   }
   if (has('sessions')) {
     if (!Array.isArray(data.sessions)) throw new StorageError('Backup is damaged (sessions).');
-    out.sessions = data.sessions.slice(0, 5000).map(cleanSession).filter(Boolean);
+    const all = data.sessions.slice(0, 5000).map(cleanSession).filter(Boolean);
+    if (all.length > MAX_SESSIONS) trimmed = true;
+    out.sessions = all.sort(function (a, b) { return a.createdAt - b.createdAt; }).slice(-MAX_SESSIONS);
   }
   if (has('weakWords')) {
     const src = data.weakWords;
@@ -419,14 +495,18 @@ function parseBackup(text) {
       const c = cleanWeak(raw);
       if (c) map.set(c.key, c.value);
     }
-    out.weakWords = map;
+    if (map.size > MAX_WEAK_WORDS) trimmed = true;
+    const tmp = { weakWords: map };
+    pruneWeak(tmp);
+    out.weakWords = tmp.weakWords;
   }
   if (has('stats')) out.stats = cleanStats(data.stats);
-  return out;
+  return { data: out, trimmed: trimmed };
 }
 
 export async function importBackupText(text) {
-  const clean = parseBackup(text);
+  const parsed = parseBackup(text);
+  const clean = parsed.data;
   const names = Object.keys(clean);
   transact(names, function (db) {
     names.forEach(function (n) {
@@ -437,7 +517,8 @@ export async function importBackupText(text) {
   return {
     paragraphs: clean.paragraphs ? clean.paragraphs.length : 0,
     sessions: clean.sessions ? clean.sessions.length : 0,
-    weakWords: clean.weakWords ? clean.weakWords.size : 0
+    weakWords: clean.weakWords ? clean.weakWords.size : 0,
+    trimmed: parsed.trimmed
   };
 }
 

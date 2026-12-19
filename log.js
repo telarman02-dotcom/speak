@@ -160,6 +160,11 @@ function renderSessions(body) {
     list.appendChild(h('div', { class: 'log-item' }, row, del));
   });
   body.appendChild(list);
+  const maxSessions = C.storage.MAX_SESSIONS || 300;
+  if (sessions.length >= maxSessions) {
+    body.appendChild(h('p', { class: 'footnote' },
+      'Showing your latest ' + maxSessions + ' sessions. Older ones are removed automatically; streak and totals are kept.'));
+  }
 }
 
 function hearVoice() { return (stats && stats.voiceName) || ''; }
@@ -372,4 +377,9 @@ function renderLibrary(body) {
     list.appendChild(row);
   });
   body.appendChild(list);
+  const maxItems = C.storage.MAX_LIBRARY_ITEMS || 150;
+  if (library.length >= Math.floor(maxItems * 0.8)) {
+    body.appendChild(h('p', { class: 'footnote' },
+      library.length + ' of ' + maxItems + ' saved items used. Delete texts you no longer practise to make room.'));
+  }
 }

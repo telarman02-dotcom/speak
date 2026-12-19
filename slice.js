@@ -602,6 +602,13 @@ function openResultSheet() {
       missedBlock,
       h('p', { class: 'footnote', style: { margin: '0' } }, 'Missed words are added to My weak words when you save, so you can practise them here.')),
     footer: [againBtn, saveBtn],
+    confirmClose: function () {
+      return saved ? true : C.ui.confirm({
+        title: 'Close without saving?',
+        message: 'This round is not saved yet. If you close now, it will not appear in your Log and your missed words will not be added.',
+        confirmLabel: 'Close anyway', cancelLabel: 'Keep open', danger: true
+      });
+    },
     onClose: function () { cancelSpeech(); R = null; }
   });
 }

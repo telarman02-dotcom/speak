@@ -194,12 +194,13 @@ function openPicker() {
 
 function openAddText() {
   const title = h('input', { class: 'input', type: 'text', maxlength: '120', placeholder: 'Title (optional)', 'aria-label': 'Title' });
-  const text = h('textarea', { class: 'input', rows: '8', maxlength: '20000', placeholder: 'Paste or type the text you want to read aloud...', 'aria-label': 'Text to read' });
+  const maxChars = (C.storage && C.storage.MAX_TEXT_CHARS) || 10000;
+  const text = h('textarea', { class: 'input', rows: '8', maxlength: String(maxChars), placeholder: 'Paste or type the text you want to read aloud...', 'aria-label': 'Text to read' });
   const pasteBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: async function () {
     try {
       const clip = await navigator.clipboard.readText();
       if (!clip) throw new Error('empty');
-      text.value = clip.slice(0, 20000);
+      text.value = clip.slice(0, maxChars);
       text.focus();
     } catch (e) { text.focus(); C.ui.toast('Long-press the box and tap Paste', 3200); }
   } } }, 'Paste from clipboard');
@@ -212,12 +213,11 @@ function openAddText() {
     saveBtn.disabled = true;
     try {
       const parts = utils.chunkText(name, clean);
-      let firstId = null;
-      for (const part of parts) {
-        const saved = await C.storage.saveParagraph({ title: part.title, text: part.text, type: 'teleprompter' });
-        if (!firstId) firstId = saved.id;
-      }
-      selectedId = firstId;
+      // all parts are saved together: either every part or none
+      const savedParts = await C.storage.saveParagraphs(parts.map(function (part) {
+        return { title: part.title, text: part.text, type: 'teleprompter' };
+      }));
+      selectedId = savedParts[0].id;
       await loadItems();
       C.ui.toast(parts.length > 1 ? 'Saved in ' + parts.length + ' parts' : 'Saved');
       sheet.close();
@@ -456,6 +456,7 @@ function openResultSheet() {
 
   const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Save Session');
   let sheet = null;
+  let saved = false;
   saveBtn.addEventListener('click', async function () {
     saveBtn.disabled = true;
     try {
@@ -465,6 +466,7 @@ function openResultSheet() {
         durationSec: res.seconds, wordCount: res.spoken, wpm: res.wpm, accuracyPct: res.accuracy,
         transcript: res.transcript, missedWords: Array.from(res.missed.keys()), note: ''
       }, { missed: Object.fromEntries(res.missed), green: res.green });
+      saved = true;
       C.ui.toast('Session saved');
       sheet.close();
     } catch (e) {
@@ -480,6 +482,13 @@ function openResultSheet() {
       missedBlock,
       h('p', { class: 'footnote', style: { margin: '0' } }, 'Word Match is an estimate from speech-to-text, not a pronunciation grade.')),
     footer: [saveBtn],
+    confirmClose: function () {
+      return saved ? true : C.ui.confirm({
+        title: 'Close without saving?',
+        message: 'This session is not saved yet. If you close now, it will not appear in your Log.',
+        confirmLabel: 'Close anyway', cancelLabel: 'Keep open', danger: true
+      });
+    },
     onClose: function () { cancelSpeech(); R = null; }
   });
 }

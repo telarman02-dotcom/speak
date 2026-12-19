@@ -7,7 +7,7 @@
  *   export function unmount() { ... }                       // stop timers, mic, TTS, listeners
  * ctx = { storage, starter, utils, settings, audio, env, ui }
  *   ui.setTitle(text)              ui.setActions([nodes])        ui.toast(text, ms)
- *   ui.openSheet({title, body, footer, onClose}) -> { close() }  ui.confirm({...}) -> Promise<boolean>
+ *   ui.openSheet({title, body, footer, onClose, confirmClose}) -> { close() }  ui.confirm({...}) -> Promise<boolean>
  *   ui.session.enter({ pause(reason), resume() })  ui.session.exit()  ui.session.pause()
  *   ui.openSettings()              ui.micDenied(onGranted)       ui.notice(text)
  *   ui.loadCss(href)               ui.registerCleanup(fn) -> off ui.onSettingsChange(fn) -> off
@@ -267,17 +267,31 @@ function openSheet(opts) {
   const titleId = 'sheet-title-' + utils.uid('t');
   let closed = false;
 
-  const closeBtn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', on: { click: function () { api.close(); } } }, icon('x', { size: 20 }));
+  const closeBtn = h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', on: { click: function () { requestClose(); } } }, icon('x', { size: 20 }));
   const panel = h('section', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
     h('div', { class: 'sheet-handle', 'aria-hidden': 'true' }),
     h('div', { class: 'sheet-head' }, h('h2', { class: 'sheet-title', id: titleId }, opts.title || ''), closeBtn),
     h('div', { class: 'sheet-body' }, opts.body),
     opts.footer ? h('div', { class: 'sheet-foot' }, opts.footer) : null);
-  const backdrop = h('div', { class: 'sheet-backdrop', on: { click: function () { api.close(); } } });
+  const backdrop = h('div', { class: 'sheet-backdrop', on: { click: function () { requestClose(); } } });
   const layerEl = h('div', { class: 'sheet-layer' }, panel); /* backdrop lives beside the layer so the tabbar (z45) can sit between them */
 
-  const layer = { type: 'sheet', onBack: function () { finish(); } };
+  const layer = { type: 'sheet', onBack: function () { requestClose(); } };
   const api = { close: function () { finish(); }, el: panel };
+
+  /* The user closed the sheet (X, outside tap, back). A sheet may ask first via opts.confirmClose()
+     (returns true/false or a Promise of it). api.close() stays immediate, e.g. after a successful Save. */
+  let asking = false;
+  function requestClose() {
+    if (closed || asking) return;
+    if (typeof opts.confirmClose !== 'function') { finish(); return; }
+    let verdict;
+    try { verdict = opts.confirmClose(); } catch (e) { verdict = true; }
+    if (verdict && typeof verdict.then === 'function') {
+      asking = true;
+      verdict.then(function (ok) { asking = false; if (ok) finish(); }, function () { asking = false; finish(); });
+    } else if (verdict !== false) finish();
+  }
 
   function finish() {
     if (closed) return;
@@ -408,7 +422,7 @@ function openSettings() {
       const counts = await storage.importBackup(file);
       const stats = await storage.getStats();
       applySettings({ fontSize: stats.fontSize, acceptHomophones: stats.acceptHomophones });
-      toast('Imported: ' + counts.sessions + ' sessions, ' + counts.paragraphs + ' library items', 3200);
+      toast('Imported: ' + counts.sessions + ' sessions, ' + counts.paragraphs + ' library items' + (counts.trimmed ? ' (trimmed to the app limits)' : ''), 3600);
       refreshTab();
     } catch (e) { toast(e.message || 'Import failed', 4000); }
   });
