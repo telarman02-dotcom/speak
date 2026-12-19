@@ -19,8 +19,10 @@ export const SPEEDS = {
   medium: { label: 'Medium', visible: 2, lifeMs: 8000 },
   fast: { label: 'Fast', visible: 3, lifeMs: 6000 }
 };
-export const ROUND_SIZE = 15;   // starter packs only; your own lists and weak words are played in full
+export const ROUND_SIZE = 15;   // starter packs only; your own lists are played in full
 export const MIN_WORDS = 5;
+export const WEAK_ROUND_MAX = 30;   // one weak-words round = your 30 most-missed words
+export const WEAK_MIN_LETTERS = 3;  // 1-2 letter words ("a", "is") are skipped in the game - the mic rarely hears them
 
 let C = null, root = null, utils = null;
 let h, icon, clear, append;
@@ -80,7 +82,21 @@ async function loadPacks() {
 
 function currentPack() { return packs.find(function (p) { return p.id === selectedId; }) || packs[0]; }
 function canListen() { return navigator.onLine !== false && recognitionSupported(); }
-function roundSize(pack) { return pack.kind === 'starter' ? Math.min(ROUND_SIZE, pack.words.length) : pack.words.length; }
+/** Words that can actually be played. Weak words: 3+ letters only (pack.words keeps ALL of them so the count matches Log). */
+function playable(pack) {
+  if (pack.kind !== 'weak') return pack.words;
+  return pack.words.filter(function (w) { return String(w).replace(/'/g, '').length >= WEAK_MIN_LETTERS; });
+}
+function roundSize(pack) {
+  if (pack.kind === 'starter') return Math.min(ROUND_SIZE, pack.words.length);
+  if (pack.kind === 'weak') return Math.min(WEAK_ROUND_MAX, playable(pack).length);
+  return pack.words.length;
+}
+/** Words for a new round. Weak words arrive most-missed first, so the first 30 playable ones are the hardest; shuffled for variety. */
+function pickRoundWords(pack) {
+  if (pack.kind === 'weak') return shuffle(playable(pack).slice(0, WEAK_ROUND_MAX));
+  return shuffle(pack.words).slice(0, roundSize(pack));
+}
 
 function shuffle(list) {
   const a = list.slice();
@@ -107,13 +123,14 @@ function renderIdle() {
     h('span', { class: 'read-select-title' }, packLabel(pack)), icon('chevronDown', { size: 18 }));
 
   const preview = h('div', { class: 'chip-row' });
-  pack.words.slice(0, 8).forEach(function (w) { preview.appendChild(h('span', { class: 'tag' }, w)); });
-  if (pack.words.length > 8) preview.appendChild(h('span', { class: 'tag' }, '+ ' + (pack.words.length - 8)));
+  const usable = playable(pack);
+  usable.slice(0, 8).forEach(function (w) { preview.appendChild(h('span', { class: 'tag' }, w)); });
+  if (usable.length > 8) preview.appendChild(h('span', { class: 'tag' }, '+ ' + (usable.length - 8)));
 
   let hint = null;
-  if (pack.words.length < MIN_WORDS) {
+  if (usable.length < MIN_WORDS) {
     hint = h('p', { class: 'footnote slice-hint' }, pack.kind === 'weak'
-      ? 'Words you miss in Read or Slice show up here - ' + pack.words.length + ' now. At least ' + MIN_WORDS + ' words are needed to start.'
+      ? 'Words you miss in Read or Slice show up here - ' + usable.length + ' playable now (3+ letters). At least ' + MIN_WORDS + ' words are needed to start.'
       : 'Add at least ' + MIN_WORDS + ' words with the + button.');
   }
 
@@ -134,11 +151,11 @@ function renderIdle() {
     h('hr', { class: 'slice-rule' }),
     h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Speed'), seg,
       h('p', { class: 'footnote', style: { margin: '0' } },
-        roundSize(pack) + ' words - ' + speed.visible + (speed.visible === 1 ? ' at a time - ' : ' at a time - ') + (speed.lifeMs / 1000) + ' seconds each')));
+        roundSize(pack) + (pack.kind === 'weak' && usable.length > WEAK_ROUND_MAX ? ' most-missed words - ' : ' words - ') + speed.visible + (speed.visible === 1 ? ' at a time - ' : ' at a time - ') + (speed.lifeMs / 1000) + ' seconds each')));
 
   const listen = canListen();
   const startBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'sliceStart', on: { click: function () { startRound(); } } }, 'Start');
-  if (!listen || pack.words.length < MIN_WORDS) startBtn.disabled = true;
+  if (!listen || usable.length < MIN_WORDS) startBtn.disabled = true;
   const note = listen ? null : h('p', { class: 'footnote slice-offline' },
     recognitionSupported() ? 'Internet required for Live Word Match' : 'Live Word Match is not supported in this browser.');
 
@@ -261,9 +278,9 @@ function now() { return S.sw.elapsedMs(); }
 
 function startRound(opts) {
   const pack = (opts && opts.pack) || currentPack();
-  const words = (opts && opts.words) || shuffle(pack.words).slice(0, roundSize(pack));
+  const words = (opts && opts.words) || pickRoundWords(pack);
   if (!canListen() || !words.length) return;
-  if (!opts && pack.words.length < MIN_WORDS) return;
+  if (!opts && playable(pack).length < MIN_WORDS) return;
 
   R = null;
   C.ui.session.enter({ pause: onPause, resume: onResume });
