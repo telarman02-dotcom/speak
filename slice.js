@@ -63,7 +63,10 @@ async function loadPacks() {
   let weak = [];
   try {
     const list = await C.storage.getWeakWords();
-    weak = utils.cleanWordList(list.map(function (w) { return w.word; })).words;
+    // Storage entries are already normalized — take them as-is so "My weak words"
+    // always shows exactly the count Log/stats show (cleanWordList used to drop
+    // short words like "the" here, making the two screens disagree).
+    weak = Array.from(new Set(list.map(function (w) { return w.word; })));
   } catch (e) { weak = []; }
   let mine = [];
   try {
