@@ -18,6 +18,7 @@ import * as utils from './utils.js';
 import * as storage from './storage.js';
 import * as starter from './starterData.js';
 import * as auth from './auth.js';
+import { initLoginFx } from './login-fx.js';
 
 const { h, icon, clear, append } = utils;
 const APP_VERSION = '2.0.0';
@@ -612,6 +613,8 @@ const ctx = {
 
 /* ===================== login gate ===================== */
 
+let loginFx = null;
+
 function showLogin() {
   els.login.hidden = false;
   // restart entrance animations
@@ -619,6 +622,7 @@ function showLogin() {
   void els.login.offsetWidth;
   els.login.classList.add('is-in');
   document.title = 'Sign in - Diction';
+  if (loginFx) loginFx.refresh(); // centre the background effect on the headline
   // no auto-focus: on phones it would pop the keyboard over the headline
 }
 
@@ -805,6 +809,7 @@ async function boot() {
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   bindLogin();
+  loginFx = initLoginFx(document.getElementById('loginFx'), document.querySelector('.login-hero'), els.login);
   registerServiceWorker(); // at app start, so Install also works from the login screen
 
   const loader = els.loader;

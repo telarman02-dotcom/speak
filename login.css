@@ -22,19 +22,46 @@
   background: linear-gradient(180deg, #0E0E13 0%, #0C0C0E 46%, #09090B 100%);
 }
 
-/* concentric rings backdrop (pro-sign-in-animation) */
-.login-rings {
-  position: absolute; inset: 0; pointer-events: none;
-  background: repeating-radial-gradient(
-    circle at 50% 44%,
-    transparent 0 74px,
-    var(--line) 74px 75px
-  );
-  /* the middle is left empty so no ring line cuts through the title, "speak up!" or the tagline */
-  -webkit-mask-image: radial-gradient(circle at 50% 44%, transparent 0, transparent 150px, #000 190px, #000 46%, transparent 78%);
-  mask-image: radial-gradient(circle at 50% 44%, transparent 0, transparent 150px, #000 190px, #000 46%, transparent 78%);
-  opacity: 0.9;
+/* ---------- background effect (built by login-fx.js; colours come only from the theme variables) ---------- */
+.login-fx {
+  position: fixed; inset: 0; z-index: 0;
+  overflow: hidden; pointer-events: none;
 }
+.fx-glow {
+  position: absolute; left: 50%; top: var(--fx-y, 42%);
+  width: 620px; height: 620px; margin: -310px 0 0 -310px;
+  background: radial-gradient(circle, rgba(16, 16, 18, 0.07) 0%, rgba(16, 16, 18, 0.025) 38%, transparent 68%);
+}
+[data-theme="dark"] .fx-glow {
+  background: radial-gradient(circle, rgba(242, 242, 244, 0.09) 0%, rgba(242, 242, 244, 0.03) 38%, transparent 68%);
+}
+.fx-stage {
+  position: absolute; left: 50%; top: var(--fx-y, 42%); width: 0; height: 0;
+  transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0);
+}
+.fx-rings {
+  position: absolute; left: -650px; top: -650px; width: 1300px; height: 1300px;
+  overflow: visible;
+  -webkit-mask-image: radial-gradient(circle, #000 0, #000 34%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 0, #000 34%, transparent 70%);
+}
+.fx-rings circle { fill: none; transform-box: fill-box; transform-origin: center; }
+.fx-base { stroke: var(--line); stroke-width: 1.2; }
+.fx-arc {
+  stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; opacity: 0.5;
+  animation: fx-orbit 40s linear infinite; will-change: transform;
+}
+.fx-arc.is-reverse { animation-direction: reverse; }
+.fx-wave { stroke: var(--text); stroke-width: 1.4; opacity: 0; animation: fx-wave 9s ease-out infinite; }
+.fx-wave-b { animation-delay: -4.5s; }
+@keyframes fx-orbit { to { transform: rotate(360deg); } }
+@keyframes fx-wave {
+  0% { transform: scale(1); opacity: 0; }
+  12% { opacity: 0.35; }
+  100% { transform: scale(3.1); opacity: 0; }
+}
+@keyframes fx-fade { from { opacity: 0; } }
+.login.is-in .fx-stage, .login.is-in .fx-glow { animation: fx-fade 1.4s ease both; }
 
 .login-theme {
   position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 3;
@@ -67,15 +94,14 @@
 
 .login-inner {
   position: relative; z-index: 1;
-  flex: 1 0 auto;
-  width: 100%; max-width: 400px; margin: 0 auto;
-  padding: 64px 24px 36px;
+  width: 100%; max-width: 400px; margin: auto;
+  padding: 48px 24px 96px; /* a little more room below: the whole block sits just above the middle */
   display: flex; flex-direction: column;
 }
 
 /* ---------- hero headline (fruit-sticker-footer style) ---------- */
-/* hero sits in the middle of the free space; the buttons stay at the bottom, easy to reach with the thumb */
-.login-hero { position: relative; text-align: center; padding: 10px 0 6px; margin: auto 0; }
+/* headline + buttons are ONE tight group: title, script and tagline close together, buttons right below */
+.login-hero { position: relative; text-align: center; padding: 10px 0 6px; }
 
 .login-title {
   margin: 0;
@@ -84,14 +110,19 @@
   color: var(--text);
 }
 .login-script {
-  margin: 0; /* straight and centred right under Diction */
+  margin: -0.3em 0 0; /* tucked right under Diction: title and script read as one logo */
   font-family: "Pacifico", "Segoe Script", "Bradley Hand", cursive;
   font-size: clamp(34px, 10vw, 44px);
-  font-weight: 400; line-height: 1.2;
+  font-weight: 400; line-height: 1.15;
   color: var(--text);
   position: relative; z-index: 2; /* always above the floating stickers */
 }
-.login-tag { margin: 34px 0 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.login-tag {
+  margin: 14px auto 0; max-width: 30ch;
+  font-size: 14px; font-weight: 500; line-height: 1.4; letter-spacing: 0.01em;
+  color: var(--muted);
+  text-wrap: balance;
+}
 
 /* stickers — flat badge circles overlapping the headline (fruit ref) */
 .sticker {
@@ -108,8 +139,8 @@
 .sticker span { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
 .sticker-mic    { width: 56px; height: 56px; top: -4px; left: 2%;  transform: rotate(-12deg); animation-delay: 0s; }
 .sticker-bubble { width: 50px; height: 50px; top: 10px; right: -3%; transform: rotate(10deg);  animation-delay: 0.7s; }
-.sticker-aa     { width: 52px; height: 52px; bottom: 70px; left: 7%; transform: rotate(8deg);   animation-delay: 1.4s; background: var(--text); color: var(--canvas); border-color: var(--text); }
-.sticker-phones { width: 50px; height: 50px; bottom: 66px; right: 6%; transform: rotate(-8deg); animation-delay: 2.1s; }
+.sticker-aa     { width: 52px; height: 52px; bottom: 102px; left: 7%; transform: rotate(8deg);   animation-delay: 1.4s; background: var(--text); color: var(--canvas); border-color: var(--text); }
+.sticker-phones { width: 50px; height: 50px; bottom: 98px; right: 6%; transform: rotate(-8deg); animation-delay: 2.1s; }
 .sticker-zap    { width: 44px; height: 44px; top: -16px; right: 24%; transform: rotate(14deg); animation-delay: 2.8s; }
 @keyframes sticker-float {
   0%, 100% { translate: 0 0; }
@@ -117,7 +148,7 @@
 }
 
 /* ---------- form (pro-sign-in-animation style, mono) ---------- */
-.login-form { display: flex; flex-direction: column; gap: 13px; margin-top: 30px; }
+.login-form { display: flex; flex-direction: column; gap: 12px; margin-top: 40px; }
 
 .login-error {
   margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--bad);
@@ -138,4 +169,7 @@
 @media (prefers-reduced-motion: reduce) {
   .login.is-in .login-hero, .login.is-in .login-form,
   .login.is-in .sticker, .sticker { animation: none !important; opacity: 1; }
+  .fx-arc, .fx-wave, .login.is-in .fx-stage, .login.is-in .fx-glow { animation: none !important; }
+  .fx-wave { display: none; }
+  .fx-stage { transform: none; }
 }
