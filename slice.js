@@ -113,7 +113,7 @@ function renderIdle() {
   let hint = null;
   if (pack.words.length < MIN_WORDS) {
     hint = h('p', { class: 'footnote slice-hint' }, pack.kind === 'weak'
-      ? 'Words you miss in Read or Slice show up here \u2014 ' + pack.words.length + ' now. At least ' + MIN_WORDS + ' words are needed to start.'
+      ? 'Words you miss in Read or Slice show up here - ' + pack.words.length + ' now. At least ' + MIN_WORDS + ' words are needed to start.'
       : 'Add at least ' + MIN_WORDS + ' words with the + button.');
   }
 

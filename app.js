@@ -167,7 +167,7 @@ function openMicModal(view, onGranted) {
   const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
 
   const askHint = h('p', { class: 'mic-hint', hidden: true },
-    'No popup? This window can\u2019t use the mic \u2014 open Diction directly (the installed app or GitHub) and try there.');
+    'No popup? This window can\u2019t use the mic - open Diction directly (the installed app or GitHub) and try there.');
   const askView = h('div', {},
     h('p', { class: 'mic-why' }, 'Diction needs the microphone to hear you and score your speaking.'),
     askHint);
@@ -178,11 +178,11 @@ function openMicModal(view, onGranted) {
      walk the user through Chrome site settings, with the exact address to open. */
   const site = location.host + (location.pathname === '/' ? '' : location.pathname);
   const steps = standalone
-    ? ['Open this site in Chrome: ' + site, 'Tap the site icon (lock) in the address bar \u2192 Site settings', 'Microphone \u2192 Allow', 'Come back here \u2014 it resumes by itself']
-    : ['Tap the site icon (lock) in Chrome\u2019s address bar', 'Open Site settings', 'Microphone \u2192 Allow', 'Come back here \u2014 it resumes by itself'];
+    ? ['Open this site in Chrome: ' + site, 'Tap the site icon (lock) in the address bar \u2192 Site settings', 'Microphone \u2192 Allow', 'Come back here - it resumes by itself']
+    : ['Tap the site icon (lock) in Chrome\u2019s address bar', 'Open Site settings', 'Microphone \u2192 Allow', 'Come back here - it resumes by itself'];
   const deniedView = h('div', { hidden: true },
     h('p', { class: 'mic-why' }, standalone
-      ? 'App info won\u2019t show the mic option \u2014 allow it in Chrome for ' + site + ':'
+      ? 'App info won\u2019t show the mic option - allow it in Chrome for ' + site + ':'
       : 'Chrome has Diction\u2019s microphone blocked. Allow it once:'),
     h('ol', { class: 'mic-steps' }, steps.map(function (s) { return h('li', {}, s); })));
 
@@ -218,7 +218,7 @@ function openMicModal(view, onGranted) {
         if (closed) return;
         if (st === 'granted') finish(true);
         else if (st === 'prompt' || st === null) setView('ask');
-        else toast('Still blocked \u2014 please follow the steps.');
+        else toast('Still blocked - please follow the steps.');
       });
       return;
     }
@@ -692,7 +692,7 @@ function bindLogin() {
     try {
       const confirmed = await confirmSheet({
         title: 'Continue without signing in?',
-        message: 'Your data — including your Log history — is saved only in this browser. If you clear this browser\u2019s cookies or site data, it will be deleted for good. Without signing in, neither you nor Diction can recover it.',
+        message: 'Your data - including your Log history - is saved only in this browser. If you clear this browser\u2019s cookies or site data, it will be deleted for good. Without signing in, neither you nor Diction can recover it.',
         confirmLabel: 'Confirm',
         cancelLabel: 'Cancel',
         danger: true
@@ -788,7 +788,7 @@ async function boot() {
   bindLogin();
 
   const loader = els.loader;
-  const minLoaderMs = 1400; // let the loader animation breathe
+    const minLoaderMs = 300; // plain backdrop only - the new loader design arrives with the next prompt
   const t0 = Date.now();
 
   let user = null;

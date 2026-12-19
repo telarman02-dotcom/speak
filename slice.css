@@ -11,20 +11,23 @@
 .slice-offline { text-align: center; }
 
 .slice-bar {
-  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding: 8px 16px; border-bottom: 1px solid var(--line);
 }
-/* Cut · Missed · Streak inline — same box as the status pill (height/padding/face) */
+/* Listening pill scoped tighter so the whole bar fits a 360px screen */
+.slice-bar .status-pill { padding: 0 9px; }
+/* Cut · Missed · Streak inline — same box as the status pill (height/padding/face).
+   11px + tight gaps: fits 360px even when values grow to 15/15 mid-round. */
 .slice-stats-pill {
   flex: none;
   display: inline-flex; align-items: center;
-  gap: 10px;
-  height: 30px; padding: 0 14px;
+  gap: 6px;
+  height: 30px; padding: 0 8px;
   border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--surface);
-  font-size: 12px; font-weight: 600; line-height: 1; color: var(--muted);
+  font-size: 11px; font-weight: 600; line-height: 1; color: var(--muted);
   white-space: nowrap;
 }
-.slice-stat { display: inline-flex; align-items: baseline; gap: 5px; }
+.slice-stat { display: inline-flex; align-items: baseline; gap: 4px; }
 .slice-stat-k { color: var(--muted); font-weight: 600; }
 .slice-stat-v { color: var(--text); font-weight: 700; }
 .slice-stat-sep { color: var(--line-strong); }

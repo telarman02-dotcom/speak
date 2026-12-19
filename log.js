@@ -138,7 +138,7 @@ function renderSessions(body) {
         h('span', { class: 'log-row-title' }, s.sourceTitle || MODE_LABEL[s.mode] || 'Session'),
         h('span', { class: 'log-row-meta' }, sessionSub(s))),
       h('span', { class: 'lpill log-acc' },
-        s.accuracyPct !== null && s.accuracyPct !== undefined ? s.accuracyPct + '%' : '—'));
+        s.accuracyPct !== null && s.accuracyPct !== undefined ? s.accuracyPct + '%' : '-'));
 
     const del = h('button', { class: 'icon-btn log-del', type: 'button', 'aria-label': 'Delete session' }, icon('trash', { size: 16 }));
     del.addEventListener('click', async function (e) {
@@ -166,9 +166,9 @@ function hearVoice() { return (stats && stats.voiceName) || ''; }
 
 function openSession(s) {
   const statRow = h('div', { class: 'stat-strip read-stats' },
-    stat(s.durationSec ? utils.formatClock(s.durationSec) : '—', 'Duration'),
-    stat(s.accuracyPct !== null && s.accuracyPct !== undefined ? s.accuracyPct + '%' : '—', 'Accuracy'),
-    stat(s.wpm ? String(s.wpm) : '—', 'WPM'));
+    stat(s.durationSec ? utils.formatClock(s.durationSec) : '-', 'Duration'),
+    stat(s.accuracyPct !== null && s.accuracyPct !== undefined ? s.accuracyPct + '%' : '-', 'Accuracy'),
+    stat(s.wpm ? String(s.wpm) : '-', 'WPM'));
 
   const parts = [statRow];
 
@@ -340,7 +340,7 @@ function renderLibrary(body) {
   if (!library.length) {
     body.appendChild(h('div', { class: 'placeholder' },
       h('h2', {}, 'No texts yet'),
-      h('p', { class: 'footnote' }, 'Add texts with + in Shadow, Read or Slice — they will show up here.')));
+      h('p', { class: 'footnote' }, 'Add texts with + in Shadow, Read or Slice - they will show up here.')));
     return;
   }
 

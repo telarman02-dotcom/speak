@@ -89,7 +89,7 @@
   transform: rotate(-3deg);
   position: relative; z-index: 2; /* always above the floating stickers */
 }
-.login-tag { margin: 16px 0 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.login-tag { margin: 34px 0 0; font-size: 13px; font-weight: 500; color: var(--muted); }
 
 /* stickers — flat badge circles overlapping the headline (fruit ref) */
 .sticker {
@@ -106,8 +106,8 @@
 .sticker span { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
 .sticker-mic    { width: 56px; height: 56px; top: -4px; left: 2%;  transform: rotate(-12deg); animation-delay: 0s; }
 .sticker-bubble { width: 50px; height: 50px; top: 10px; right: -3%; transform: rotate(10deg);  animation-delay: 0.7s; }
-.sticker-aa     { width: 52px; height: 52px; bottom: 40px; left: 7%; transform: rotate(8deg);   animation-delay: 1.4s; background: var(--text); color: var(--canvas); border-color: var(--text); }
-.sticker-phones { width: 50px; height: 50px; bottom: 26px; right: 6%; transform: rotate(-8deg); animation-delay: 2.1s; }
+.sticker-aa     { width: 52px; height: 52px; bottom: 70px; left: 7%; transform: rotate(8deg);   animation-delay: 1.4s; background: var(--text); color: var(--canvas); border-color: var(--text); }
+.sticker-phones { width: 50px; height: 50px; bottom: 66px; right: 6%; transform: rotate(-8deg); animation-delay: 2.1s; }
 .sticker-zap    { width: 44px; height: 44px; top: -16px; right: 24%; transform: rotate(14deg); animation-delay: 2.8s; }
 @keyframes sticker-float {
   0%, 100% { translate: 0 0; }
