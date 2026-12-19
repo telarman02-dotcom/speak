@@ -788,7 +788,7 @@ async function boot() {
   bindLogin();
 
   const loader = els.loader;
-    const minLoaderMs = 300; // plain backdrop only - the new loader design arrives with the next prompt
+    const minLoaderMs = 1200; // let the ripple-pulse loader breathe once before it fades
   const t0 = Date.now();
 
   let user = null;

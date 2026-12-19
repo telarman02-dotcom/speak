@@ -69,13 +69,48 @@ button { cursor: pointer; }
 .loader {
   position: fixed; inset: 0; z-index: 90;
   display: flex; align-items: center; justify-content: center;
+  overflow: hidden; /* ripple rings may scale past the viewport edge */
   background: radial-gradient(130% 95% at 50% 30%, #F7F8FA 0%, #FFFFFF 48%, #EDEEF2 100%);
   transition: opacity 0.45s ease, visibility 0.45s ease;
+  /* ripple-pulse rings: center box carries the white logo, rings fade into the canvas */
+  --rl-1: #9A9AA1; --rl-2: #B7B7BE; --rl-3: #CDCDD3; --rl-4: #DDDDE2; --rl-5: #E8E8EC;
 }
 [data-theme="dark"] .loader {
   background: radial-gradient(130% 95% at 50% 30%, #141419 0%, #0C0C0E 48%, #060607 100%);
+  --rl-1: #303036; --rl-2: #26262B; --rl-3: #1D1D21; --rl-4: #151518; --rl-5: #101013;
 }
 .loader.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
+
+/* ripple-pulse-loader: .loader > .box x5 (first box = logo, static; rings pulse outward) */
+.loader .box {
+  position: absolute; top: 50%; left: 50%;
+  border-radius: 50%;
+  /* margins center each fixed-size box so the transform stays free for the ripple */
+  animation: ripple 2.6s ease-in-out infinite;
+}
+/* smaller rings paint above larger ones so every band stays visible */
+.loader .box:nth-child(1) { width: 72px; height: 72px; margin: -36px 0 0 -36px; z-index: 5; animation: none; background: var(--rl-1); }
+.loader .box:nth-child(2) { width: 124px; height: 124px; margin: -62px 0 0 -62px; z-index: 4; background: var(--rl-2); animation-delay: 0s; }
+.loader .box:nth-child(3) { width: 180px; height: 180px; margin: -90px 0 0 -90px; z-index: 3; background: var(--rl-3); animation-delay: 0.35s; }
+.loader .box:nth-child(4) { width: 246px; height: 246px; margin: -123px 0 0 -123px; z-index: 2; background: var(--rl-4); animation-delay: 0.7s; }
+.loader .box:nth-child(5) { width: 320px; height: 320px; margin: -160px 0 0 -160px; z-index: 1; background: var(--rl-5); animation-delay: 1.05s; }
+.loader .logo { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; }
+.loader .logo svg { display: block; }
+
+@keyframes ripple {
+  0% {
+    transform: scale(1);
+    box-shadow: rgba(0, 0, 0, 0.3) 0px 10px 10px -0px;
+  }
+  50% {
+    transform: scale(1.3);
+    box-shadow: rgba(0, 0, 0, 0.3) 0px 30px 20px -0px;
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: rgba(0, 0, 0, 0.3) 0px 10px 10px -0px;
+  }
+}
 @keyframes orb-spin { to { transform: rotate(360deg); } }
 @keyframes loader-flick { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 
@@ -484,4 +519,5 @@ body.focus .dock { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet, .toast { animation: none; }
+  .loader .box { animation: none !important; }
 }

@@ -17,8 +17,26 @@
 </head>
 <body>
 
-<!-- ===================== App Loader (plain backdrop; new design comes with the next prompt) ===================== -->
-<div id="loader" class="loader" role="status" aria-label="Loading Diction"></div>
+<!-- ===================== App Loader (ripple-pulse, theme-matched, white logo) ===================== -->
+<div id="loader" class="loader" role="status" aria-label="Loading Diction">
+  <div class="box loader-logo-box" aria-hidden="true">
+    <span class="logo">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 514" width="40" height="40" aria-hidden="true">
+        <g transform="matrix(1,0,0,1,-3423.429747,599.966514)">
+          <g transform="matrix(1,0,0,1,3423.429747,-598.584568)">
+            <g transform="matrix(8.80429,0,0,8.80429,-7386.083858,-6773.001685)">
+              <path fill="#FFFFFF" fill-rule="nonzero" d="M858.57,785.858C858.57,784.108 859.92,782.808 861.67,782.808L874.17,782.808C875.92,782.808 877.32,784.208 877.32,785.908L877.32,810.758C877.32,812.508 875.92,813.908 874.22,813.908L861.72,813.908C859.97,813.908 858.57,812.508 858.57,810.758L858.57,785.858ZM855.47,776.408C853.72,776.408 852.32,777.958 852.32,779.658L852.32,817.008C852.32,818.758 853.72,820.158 855.47,820.158L874.22,820.158C875.97,820.158 877.37,818.758 877.37,817.008C877.37,815.258 878.77,813.858 880.52,813.858C882.27,813.858 883.67,812.458 883.67,810.708L883.67,785.858C883.67,784.108 882.27,782.708 880.57,782.708C878.82,782.708 877.42,781.308 877.42,779.558C877.42,777.808 876.02,776.408 874.32,776.408L855.47,776.408Z"/>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </span>
+  </div>
+  <div class="box" aria-hidden="true"></div>
+  <div class="box" aria-hidden="true"></div>
+  <div class="box" aria-hidden="true"></div>
+  <div class="box" aria-hidden="true"></div>
+</div>
 
 <!-- ===================== Login screen ===================== -->
 <div id="login" class="login" hidden>
