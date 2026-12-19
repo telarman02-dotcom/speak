@@ -30,8 +30,9 @@
     transparent 0 74px,
     var(--line) 74px 75px
   );
-  -webkit-mask-image: radial-gradient(circle at 50% 44%, #000 0%, #000 46%, transparent 78%);
-  mask-image: radial-gradient(circle at 50% 44%, #000 0%, #000 46%, transparent 78%);
+  /* the middle is left empty so no ring line cuts through the title, "speak up!" or the tagline */
+  -webkit-mask-image: radial-gradient(circle at 50% 44%, transparent 0, transparent 150px, #000 190px, #000 46%, transparent 78%);
+  mask-image: radial-gradient(circle at 50% 44%, transparent 0, transparent 150px, #000 190px, #000 46%, transparent 78%);
   opacity: 0.9;
 }
 
@@ -66,13 +67,15 @@
 
 .login-inner {
   position: relative; z-index: 1;
-  width: 100%; max-width: 400px; margin: auto;
-  padding: 64px 24px 12px;
-  display: flex; flex-direction: column; gap: 30px;
+  flex: 1 0 auto;
+  width: 100%; max-width: 400px; margin: 0 auto;
+  padding: 64px 24px 36px;
+  display: flex; flex-direction: column;
 }
 
 /* ---------- hero headline (fruit-sticker-footer style) ---------- */
-.login-hero { position: relative; text-align: center; padding: 10px 0 6px; }
+/* hero sits in the middle of the free space; the buttons stay at the bottom, easy to reach with the thumb */
+.login-hero { position: relative; text-align: center; padding: 10px 0 6px; margin: auto 0; }
 
 .login-title {
   margin: 0;
@@ -81,12 +84,11 @@
   color: var(--text);
 }
 .login-script {
-  margin: -2px 0 0; /* clean gap under Diction — no collision, no float */
+  margin: 0; /* straight and centred right under Diction */
   font-family: "Pacifico", "Segoe Script", "Bradley Hand", cursive;
-  font-size: clamp(30px, 9vw, 40px);
-  font-weight: 400; line-height: 1.25;
+  font-size: clamp(34px, 10vw, 44px);
+  font-weight: 400; line-height: 1.2;
   color: var(--text);
-  transform: rotate(-3deg);
   position: relative; z-index: 2; /* always above the floating stickers */
 }
 .login-tag { margin: 34px 0 0; font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -115,7 +117,7 @@
 }
 
 /* ---------- form (pro-sign-in-animation style, mono) ---------- */
-.login-form { display: flex; flex-direction: column; gap: 13px; }
+.login-form { display: flex; flex-direction: column; gap: 13px; margin-top: 30px; }
 
 .login-error {
   margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--bad);

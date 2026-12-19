@@ -666,6 +666,12 @@ function bindLogin() {
       showInstallHelp();
     });
   }
+  /* The manual way to install differs by phone: iPhone/iPad use Share, Android Chrome uses the menu. */
+  function installHelpText() {
+    const ua = navigator.userAgent || '';
+    const isApple = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return isApple ? 'Share \u2192 Add to Home Screen' : 'Menu (\u22EE) \u2192 Install app';
+  }
   function showInstallHelp() {
     if (document.getElementById('installHelp')) return;
     const wrap = h('div', {
@@ -673,7 +679,7 @@ function bindLogin() {
       on: { click: function (e) { if (e.target === wrap) wrap.remove(); } }
     },
       h('div', { class: 'install-help-card', role: 'dialog', 'aria-label': 'Install app' },
-        h('p', { class: 'install-help-text' }, 'Share \u2192 Add to Home Screen'),
+        h('p', { class: 'install-help-text' }, installHelpText()),
         h('button', { class: 'btn btn-primary', type: 'button', on: { click: function () { wrap.remove(); } } }, 'Got it')));
     document.body.appendChild(wrap);
   }
@@ -785,7 +791,6 @@ async function bootApp() {
     } catch (e) { console.warn('settings load failed', e); }
     if (!storage.isPersistent()) showNotice('This browser is blocking storage. Practice works, but nothing will be saved.');
 
-    registerServiceWorker();
     await showTab('shadow');
   } catch (e) {
     appBooted = false; // allow a retry via enterApp's error path
@@ -800,6 +805,7 @@ async function boot() {
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   bindLogin();
+  registerServiceWorker(); // at app start, so Install also works from the login screen
 
   const loader = els.loader;
     const minLoaderMs = 1200; // let the ripple-pulse loader breathe once before it fades
