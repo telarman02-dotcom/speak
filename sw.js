@@ -3,7 +3,7 @@
  * with a cached copy so the installed app still opens offline.
  * Only same-origin GET requests are handled (no CDN files in this project).
  */
-const CACHE = 'diction-shell-v7';
+const CACHE = 'diction-shell-v9';
 const SHELL = [
   './', './index.html', './manifest.json',
   './style.css', './login.css', './shadowing.css', './teleprompter.css', './slice.css', './log.css',

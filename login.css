@@ -26,42 +26,65 @@
 .login-fx {
   position: fixed; inset: 0; z-index: 0;
   overflow: hidden; pointer-events: none;
+  --fx-unit: min(100vw, 430px);   /* everything scales with the phone width, so the rings always fit the screen */
+  --fx-arc-o: 0.6;
 }
+[data-theme="dark"] .login-fx { --fx-arc-o: 0.85; }
+
 .fx-glow {
   position: absolute; left: 50%; top: var(--fx-y, 42%);
-  width: 620px; height: 620px; margin: -310px 0 0 -310px;
-  background: radial-gradient(circle, rgba(16, 16, 18, 0.07) 0%, rgba(16, 16, 18, 0.025) 38%, transparent 68%);
+  width: calc(var(--fx-unit) * 1.3); height: calc(var(--fx-unit) * 1.3);
+  margin: calc(var(--fx-unit) * -0.65) 0 0 calc(var(--fx-unit) * -0.65);
+  background: radial-gradient(circle, rgba(16, 16, 18, 0.085) 0%, rgba(16, 16, 18, 0.035) 34%, transparent 68%);
+  transition: transform 0.7s ease, opacity 0.7s ease;
 }
 [data-theme="dark"] .fx-glow {
-  background: radial-gradient(circle, rgba(242, 242, 244, 0.09) 0%, rgba(242, 242, 244, 0.03) 38%, transparent 68%);
+  background: radial-gradient(circle, rgba(242, 242, 244, 0.14) 0%, rgba(242, 242, 244, 0.05) 34%, transparent 68%);
 }
+.login-fx.is-hot .fx-glow { transform: scale(1.14); }
+.login-fx.is-hot { --fx-arc-o: 0.9; }
+
 .fx-stage {
   position: absolute; left: 50%; top: var(--fx-y, 42%); width: 0; height: 0;
   transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0);
 }
+/* viewBox is 400 units; 1 unit = (phone width / 360) px */
 .fx-rings {
-  position: absolute; left: -650px; top: -650px; width: 1300px; height: 1300px;
+  position: absolute;
+  width: calc(var(--fx-unit) * 1.1111); height: calc(var(--fx-unit) * 1.1111);
+  left: calc(var(--fx-unit) * -0.55556); top: calc(var(--fx-unit) * -0.55556);
   overflow: visible;
-  -webkit-mask-image: radial-gradient(circle, #000 0, #000 34%, transparent 70%);
-  mask-image: radial-gradient(circle, #000 0, #000 34%, transparent 70%);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 82%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 82%, transparent 100%);
 }
-.fx-rings circle { fill: none; transform-box: fill-box; transform-origin: center; }
-.fx-base { stroke: var(--line); stroke-width: 1.2; }
-.fx-arc {
-  stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; opacity: 0.5;
-  animation: fx-orbit 40s linear infinite; will-change: transform;
-}
-.fx-arc.is-reverse { animation-direction: reverse; }
-.fx-wave { stroke: var(--text); stroke-width: 1.4; opacity: 0; animation: fx-wave 9s ease-out infinite; }
-.fx-wave-b { animation-delay: -4.5s; }
+.fx-rings circle { fill: none; }
+.fx-rings g, .fx-wave { transform-box: fill-box; transform-origin: center; }
+
+.fx-base { stroke: var(--line-strong); stroke-width: 1; opacity: 0.7; }
+.fx-arc-glow { stroke: var(--text); stroke-width: 6; stroke-linecap: round; opacity: 0.07; }
+.fx-arc { stroke-width: 1.7; stroke-linecap: round; opacity: var(--fx-arc-o); transition: opacity 0.6s ease; }
+.fx-stop-a { stop-color: var(--text); }
+.fx-stop-b { stop-color: var(--muted); }
+.fx-stop-c { stop-color: var(--line-strong); }
+
+.fx-orbit { animation: fx-orbit 40s linear infinite; }
+.fx-orbit.is-reverse { animation-direction: reverse; }
+.fx-wave { stroke: var(--text); stroke-width: 1.2; opacity: 0; animation: fx-wave 8s ease-out infinite; }
+.fx-wave-b { animation-delay: -4s; }
 @keyframes fx-orbit { to { transform: rotate(360deg); } }
+/* the pulse starts at the first ring and spreads to ~3.3x (165 units), fading out well before the screen edge */
 @keyframes fx-wave {
   0% { transform: scale(1); opacity: 0; }
-  12% { opacity: 0.35; }
-  100% { transform: scale(3.1); opacity: 0; }
+  14% { opacity: 0.3; }
+  100% { transform: scale(3.3); opacity: 0; }
 }
 @keyframes fx-fade { from { opacity: 0; } }
-.login.is-in .fx-stage, .login.is-in .fx-glow { animation: fx-fade 1.4s ease both; }
+/* each ring spins in when the login screen appears (alternating direction), like the reference */
+@keyframes fx-in-a { from { transform: rotate(-140deg) scale(0.6); opacity: 0; } }
+@keyframes fx-in-b { from { transform: rotate(140deg) scale(0.6); opacity: 0; } }
+.login.is-in .fx-glow, .login.is-in .fx-stage { animation: fx-fade 1.4s ease both; }
+.login.is-in .fx-ring.in-a { animation: fx-in-a 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.login.is-in .fx-ring.in-b { animation: fx-in-b 1.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
 .login-theme {
   position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; z-index: 3;
@@ -95,7 +118,7 @@
 .login-inner {
   position: relative; z-index: 1;
   width: 100%; max-width: 400px; margin: auto;
-  padding: 48px 24px 96px; /* a little more room below: the whole block sits just above the middle */
+  padding: 64px 24px 48px; /* 16px extra on top because the stickers poke above the headline: the whole group is exactly centred */
   display: flex; flex-direction: column;
 }
 
@@ -118,7 +141,7 @@
   position: relative; z-index: 2; /* always above the floating stickers */
 }
 .login-tag {
-  margin: 14px auto 0; max-width: 30ch;
+  margin: 14px auto 0;
   font-size: 14px; font-weight: 500; line-height: 1.4; letter-spacing: 0.01em;
   color: var(--muted);
   text-wrap: balance;
@@ -139,8 +162,8 @@
 .sticker span { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
 .sticker-mic    { width: 56px; height: 56px; top: -4px; left: 2%;  transform: rotate(-12deg); animation-delay: 0s; }
 .sticker-bubble { width: 50px; height: 50px; top: 10px; right: -3%; transform: rotate(10deg);  animation-delay: 0.7s; }
-.sticker-aa     { width: 52px; height: 52px; bottom: 102px; left: 7%; transform: rotate(8deg);   animation-delay: 1.4s; background: var(--text); color: var(--canvas); border-color: var(--text); }
-.sticker-phones { width: 50px; height: 50px; bottom: 98px; right: 6%; transform: rotate(-8deg); animation-delay: 2.1s; }
+.sticker-aa     { width: 52px; height: 52px; top: calc(clamp(58px, 18vw, 78px) * 0.83); left: 7%; transform: rotate(8deg);   animation-delay: 1.4s; background: var(--text); color: var(--canvas); border-color: var(--text); }
+.sticker-phones { width: 50px; height: 50px; top: calc(clamp(58px, 18vw, 78px) * 0.94); right: 6%; transform: rotate(-8deg); animation-delay: 2.1s; }
 .sticker-zap    { width: 44px; height: 44px; top: -16px; right: 24%; transform: rotate(14deg); animation-delay: 2.8s; }
 @keyframes sticker-float {
   0%, 100% { translate: 0 0; }
@@ -169,7 +192,7 @@
 @media (prefers-reduced-motion: reduce) {
   .login.is-in .login-hero, .login.is-in .login-form,
   .login.is-in .sticker, .sticker { animation: none !important; opacity: 1; }
-  .fx-arc, .fx-wave, .login.is-in .fx-stage, .login.is-in .fx-glow { animation: none !important; }
+  .fx-orbit, .fx-wave, .login.is-in .fx-ring, .login.is-in .fx-stage, .login.is-in .fx-glow { animation: none !important; }
   .fx-wave { display: none; }
   .fx-stage { transform: none; }
 }
