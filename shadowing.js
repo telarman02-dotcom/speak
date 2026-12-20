@@ -13,61 +13,61 @@ export const TIMING = {
   silenceMs: 850, minSpeechMs: 350, hardCapFactor: 1.8              // moves on once you stop speaking
 };
 
-const JOINERS = new Set(['and', 'but', 'or', 'so', 'because', 'which', 'that', 'while', 'when', 'as', 'if', 'although',
-  'who', 'where', 'then', 'until', 'after', 'before', 'with', 'without', 'into', 'through', 'like', 'of']);
+/** Longest line shown / spoken as one piece (words). A sentence this short is never cut. */
+export const MAX_PIECE_WORDS = 15;
 
 function wordCount(t) { const m = String(t).match(/\S+/g); return m ? m.length : 0; }
 
-/** Split one over-long clause at a joining word near its middle (both halves at least 4 words). */
-function splitAtJoiner(piece, max) {
-  if (wordCount(piece) <= max) return [piece];
-  const w = piece.split(/\s+/);
-  const n = w.length;
-  let best = -1, bestGap = Infinity;
-  for (let i = 4; i <= n - 4; i++) {
-    if (JOINERS.has(w[i].toLowerCase().replace(/[^a-z']/g, ''))) {
-      const gap = Math.abs(i - n / 2);
-      if (gap < bestGap) { best = i; bestGap = gap; }
-    }
-  }
-  if (best < 0) {
-    const parts = Math.ceil(n / max), size = Math.ceil(n / parts), out = [];
-    for (let i = 0; i < n; i += size) out.push(w.slice(i, i + size).join(' '));
-    return out;
-  }
-  return splitAtJoiner(w.slice(0, best).join(' '), max).concat(splitAtJoiner(w.slice(best).join(' '), max));
+/** A clause ends after a word that ends with , ; or : (a comma inside a number like 1,000 is not a break). */
+function clausesOf(sentence) {
+  const words = String(sentence || '').trim().split(/\s+/).filter(Boolean);
+  const clauses = [];
+  let cur = [];
+  words.forEach(function (w) {
+    cur.push(w);
+    if (/[,;:]["')\]]*$/.test(w)) { clauses.push(cur.join(' ')); cur = []; }
+  });
+  if (cur.length) clauses.push(cur.join(' '));
+  return clauses;
 }
 
 /**
- * Shadowing works best with short phrases. Break a long sentence at commas / semicolons / colons
- * (then at joining words), and pack the pieces to about `target` words, never more than `max`.
+ * Cut ONLY at punctuation, never in the middle of a phrase.
+ *  - sentences are separated at . ! ? by the caller (splitSentences)
+ *  - a sentence of up to 15 words stays exactly as it is
+ *  - a longer sentence is cut at its commas / semicolons / colons: clauses are added to the piece while it stays
+ *    within 15 words, and as soon as the next clause would not fit, the piece ends at the punctuation before it
+ *  - a clause with no punctuation inside stays whole, even if it is longer than 15 words
+ *  - a 1-2 word stub ("However,") is joined to its neighbour instead of standing alone
  */
-export function breakLong(sentence, maxWords, targetWords) {
-  const max = maxWords || 12;
-  const target = targetWords || 8;
+export function breakLong(sentence, maxWords) {
+  const max = maxWords || MAX_PIECE_WORDS;
   const text = String(sentence || '').trim();
+  if (!text) return [];
   if (wordCount(text) <= max) return [text];
-  const clauses = (text.match(/[^,;:]+[,;:]?\s*/g) || [text]).map(function (c) { return c.trim(); }).filter(Boolean);
   const pieces = [];
-  clauses.forEach(function (c) { splitAtJoiner(c, max).forEach(function (p) { pieces.push(p); }); });
-  const out = [];
   let cur = '';
-  pieces.forEach(function (p) {
-    if (!cur) { cur = p; return; }
-    const w = wordCount(cur);
-    if (w < target && w + wordCount(p) <= max) cur += ' ' + p; else { out.push(cur); cur = p; }
+  clausesOf(text).forEach(function (c) {
+    if (!cur) { cur = c; return; }
+    if (wordCount(cur) + wordCount(c) <= max) cur += ' ' + c;
+    else { pieces.push(cur); cur = c; }
   });
-  if (cur) out.push(cur);
-  if (out.length > 1 && wordCount(out[out.length - 1]) < 4 && wordCount(out[out.length - 2]) + wordCount(out[out.length - 1]) <= max + 4) {
-    const last = out.pop();
-    out[out.length - 1] += ' ' + last;
+  if (cur) pieces.push(cur);
+  const out = [];
+  pieces.forEach(function (p) {
+    if (out.length && wordCount(out[out.length - 1]) < 3) out[out.length - 1] += ' ' + p;   // previous piece was a stub
+    else out.push(p);
+  });
+  if (out.length > 1 && wordCount(out[out.length - 1]) < 3) {                                 // stub at the very end
+    const tail = out.pop();
+    out[out.length - 1] += ' ' + tail;
   }
   return out;
 }
 
-export function shorten(sentences, maxWords, targetWords) {
+export function shorten(sentences, maxWords) {
   const out = [];
-  sentences.forEach(function (s) { breakLong(s, maxWords, targetWords).forEach(function (p) { out.push(p); }); });
+  sentences.forEach(function (s) { breakLong(s, maxWords).forEach(function (p) { out.push(p); }); });
   return out;
 }
 

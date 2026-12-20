@@ -3,7 +3,8 @@
  * counts as missed; missed words are listed at the end and feed the Weak Words bank.
  *
  * Fixed rules (nothing changes mid-round):
- *  - A round is a fixed set of words: 15 random ones from a starter pack, or EVERY word of your own list. It always ends.
+ *  - A round is a fixed set of words: 15 random ones from a starter pack, or ONE PART (up to 30 words) of your own list /
+ *    of your weak words. It always ends.
  *  - Speed only sets how many words are on screen at once and how long each one stays.
  *  - Time is measured with one monotonic clock that stops while the game is paused.
  *  - One microphone user only: speech recognition. Needs internet, like the Read tab.
@@ -19,10 +20,11 @@ export const SPEEDS = {
   medium: { label: 'Medium', visible: 2, lifeMs: 8000 },
   fast: { label: 'Fast', visible: 3, lifeMs: 6000 }
 };
-export const ROUND_SIZE = 15;   // starter packs only; your own lists are played in full
+export const ROUND_SIZE = 15;   // starter packs only
 export const MIN_WORDS = 5;
-export const WEAK_ROUND_MAX = 30;   // one weak-words round = your 30 most-missed words
-export const WEAK_MIN_LETTERS = 3;  // 1-2 letter words ("a", "is") are skipped in the game - the mic rarely hears them
+export const PART_SIZE = 30;          // a list (or the weak words) longer than this is played in parts of 30
+export const WEAK_LAST_PART_MIN = 10; // the LAST weak-words part only starts once it has 10 words
+export const WEAK_MIN_LETTERS = 3;    // 1-2 letter words ("a", "is") are skipped in the game - the mic rarely hears them
 
 let C = null, root = null, utils = null;
 let h, icon, clear, append;
@@ -60,41 +62,77 @@ export function unmount() {
 
 /* ===================== word packs ===================== */
 
+/** Cut a list into parts of `size`. A leftover shorter than `minLast` joins the part before it (own lists keep their order). */
+export function splitIntoParts(words, size, minLast) {
+  if (words.length <= size) return [words.slice()];
+  const parts = [];
+  for (let i = 0; i < words.length; i += size) parts.push(words.slice(i, i + size));
+  if (minLast && parts.length > 1 && parts[parts.length - 1].length < minLast) {
+    const tail = parts.pop();
+    parts[parts.length - 1] = parts[parts.length - 1].concat(tail);
+  }
+  return parts;
+}
+
+function isPlayableWeak(word) { return String(word).replace(/'/g, '').length >= WEAK_MIN_LETTERS; }
+
+/**
+ * Weak words in the order they BECAME weak (oldest first), 30 per part: Part 1 = the first 30, Part 2 = the next 30 ...
+ * A new weak word always joins the last part; when that has 30, a new part begins.
+ * `list` = storage entries ({ word, addedAt }). Always returns at least one (maybe empty) part.
+ */
+export function makeWeakPacks(list) {
+  const seen = new Set();
+  const words = [];
+  list.slice().sort(function (a, b) {
+    return ((a.addedAt || 0) - (b.addedAt || 0)) || String(a.word).localeCompare(String(b.word));
+  }).forEach(function (w) {
+    if (!w || seen.has(w.word) || !isPlayableWeak(w.word)) return;
+    seen.add(w.word);
+    words.push(w.word);
+  });
+  const parts = [];
+  for (let i = 0; i < words.length; i += PART_SIZE) parts.push(words.slice(i, i + PART_SIZE));
+  if (!parts.length) parts.push([]);
+  return parts.map(function (ws, i) {
+    return { id: 'weak-' + (i + 1), title: 'Weak words - Part ' + (i + 1), words: ws, kind: 'weak', part: i + 1, last: i === parts.length - 1 };
+  });
+}
+
+/** A list of your own, as one pack - or as Part 1, Part 2 ... when it has more than 30 words. */
+export function makeListPacks(p, words) {
+  const parts = splitIntoParts(words, PART_SIZE, MIN_WORDS);
+  if (parts.length === 1) return [{ id: p.id, title: p.title, words: parts[0], kind: 'mine', createdAt: p.createdAt }];
+  return parts.map(function (ws, i) {
+    return { id: p.id + '~' + (i + 1), title: p.title + ' - Part ' + (i + 1), words: ws, kind: 'mine', createdAt: p.createdAt, part: i + 1 };
+  });
+}
+
 async function loadPacks() {
   const starter = C.starter.wordPacks.map(function (p) { return { id: p.id, title: p.title, words: p.words.slice(), kind: 'starter' }; });
-  let weak = [];
-  try {
-    const list = await C.storage.getWeakWords();
-    // Storage entries are already normalized — take them as-is so "My weak words"
-    // always shows exactly the count Log/stats show (cleanWordList used to drop
-    // short words like "the" here, making the two screens disagree).
-    weak = Array.from(new Set(list.map(function (w) { return w.word; })));
-  } catch (e) { weak = []; }
+  let weakList = [];
+  try { weakList = await C.storage.getWeakWords(); } catch (e) { weakList = []; }
+  const weakPacks = makeWeakPacks(weakList);
   let mine = [];
   try {
     const lists = await C.storage.getParagraphs('words');
-    mine = lists.map(function (p) { return { id: p.id, title: p.title, words: utils.cleanWordList(p.text).words, kind: 'mine', createdAt: p.createdAt }; });
+    lists.forEach(function (p) { mine = mine.concat(makeListPacks(p, utils.cleanWordList(p.text).words)); });
   } catch (e) { C.ui.toast('Could not load your word lists.'); }
-  // your own lists first, the built-in packs and the weak-words bank below them
-  packs = mine.concat(starter, [{ id: 'weak', title: 'My weak words', words: weak, kind: 'weak' }]);
-  if (!packs.some(function (p) { return p.id === selectedId; })) selectedId = packs[0].id;
+  // your own lists first, the built-in packs and the weak-words parts below them
+  packs = mine.concat(starter, weakPacks);
+  if (!packs.some(function (p) { return p.id === selectedId; })) {
+    // a weak part that no longer exists (words were mastered) -> the last weak part; anything else -> the first pack
+    selectedId = (/^weak-/.test(String(selectedId)) ? weakPacks[weakPacks.length - 1] : packs[0]).id;
+  }
 }
 
 function currentPack() { return packs.find(function (p) { return p.id === selectedId; }) || packs[0]; }
 function canListen() { return navigator.onLine !== false && recognitionSupported(); }
-/** Words that can actually be played. Weak words: 3+ letters only (pack.words keeps ALL of them so the count matches Log). */
-function playable(pack) {
-  if (pack.kind !== 'weak') return pack.words;
-  return pack.words.filter(function (w) { return String(w).replace(/'/g, '').length >= WEAK_MIN_LETTERS; });
-}
-function roundSize(pack) {
-  if (pack.kind === 'starter') return Math.min(ROUND_SIZE, pack.words.length);
-  if (pack.kind === 'weak') return Math.min(WEAK_ROUND_MAX, playable(pack).length);
-  return pack.words.length;
-}
-/** Words for a new round. Weak words arrive most-missed first, so the first 30 playable ones are the hardest; shuffled for variety. */
+/** Words needed before this part can start. */
+function minWords(pack) { return pack.kind === 'weak' && pack.last ? WEAK_LAST_PART_MIN : MIN_WORDS; }
+function roundSize(pack) { return pack.kind === 'starter' ? Math.min(ROUND_SIZE, pack.words.length) : pack.words.length; }
+/** Words for a new round: starter packs 15 random ones; a part is played in full, in a random order. */
 function pickRoundWords(pack) {
-  if (pack.kind === 'weak') return shuffle(playable(pack).slice(0, WEAK_ROUND_MAX));
   return shuffle(pack.words).slice(0, roundSize(pack));
 }
 
@@ -123,15 +161,15 @@ function renderIdle() {
     h('span', { class: 'read-select-title' }, packLabel(pack)), icon('chevronDown', { size: 18 }));
 
   const preview = h('div', { class: 'chip-row' });
-  const usable = playable(pack);
-  usable.slice(0, 8).forEach(function (w) { preview.appendChild(h('span', { class: 'tag' }, w)); });
-  if (usable.length > 8) preview.appendChild(h('span', { class: 'tag' }, '+ ' + (usable.length - 8)));
+  const need = minWords(pack);
+  pack.words.slice(0, 8).forEach(function (w) { preview.appendChild(h('span', { class: 'tag' }, w)); });
+  if (pack.words.length > 8) preview.appendChild(h('span', { class: 'tag' }, '+ ' + (pack.words.length - 8)));
 
   let hint = null;
-  if (usable.length < MIN_WORDS) {
+  if (pack.words.length < need) {
     hint = h('p', { class: 'footnote slice-hint' }, pack.kind === 'weak'
-      ? 'Words you miss in Read or Slice show up here - ' + usable.length + ' playable now (3+ letters). At least ' + MIN_WORDS + ' words are needed to start.'
-      : 'Add at least ' + MIN_WORDS + ' words with the + button.');
+      ? 'Words you miss in Read or Slice are added here. This part starts at ' + need + ' words (' + pack.words.length + ' now).'
+      : 'Add at least ' + need + ' words with the + button.');
   }
 
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Speed' });
@@ -151,11 +189,11 @@ function renderIdle() {
     h('hr', { class: 'slice-rule' }),
     h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Speed'), seg,
       h('p', { class: 'footnote', style: { margin: '0' } },
-        roundSize(pack) + (pack.kind === 'weak' && usable.length > WEAK_ROUND_MAX ? ' most-missed words - ' : ' words - ') + speed.visible + (speed.visible === 1 ? ' at a time - ' : ' at a time - ') + (speed.lifeMs / 1000) + ' seconds each')));
+        roundSize(pack) + ' words - ' + speed.visible + (speed.visible === 1 ? ' at a time - ' : ' at a time - ') + (speed.lifeMs / 1000) + ' seconds each')));
 
   const listen = canListen();
   const startBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'sliceStart', on: { click: function () { startRound(); } } }, 'Start');
-  if (!listen || usable.length < MIN_WORDS) startBtn.disabled = true;
+  if (!listen || pack.words.length < need) startBtn.disabled = true;
   const note = listen ? null : h('p', { class: 'footnote slice-offline' },
     recognitionSupported() ? 'Internet required for Live Word Match' : 'Live Word Match is not supported in this browser.');
 
@@ -168,7 +206,7 @@ function plusBtn() {
 }
 
 function packLabel(p) {
-  return p.kind === 'weak' ? p.title + ' (' + p.words.length + ')' : p.title;
+  return (p.kind === 'weak' || p.part) ? p.title + ' (' + p.words.length + ')' : p.title;
 }
 
 function openPackPicker() {
@@ -280,7 +318,7 @@ function startRound(opts) {
   const pack = (opts && opts.pack) || currentPack();
   const words = (opts && opts.words) || pickRoundWords(pack);
   if (!canListen() || !words.length) return;
-  if (!opts && playable(pack).length < MIN_WORDS) return;
+  if (!opts && pack.words.length < minWords(pack)) return;
 
   R = null;
   C.ui.session.enter({ pause: onPause, resume: onResume });
@@ -288,13 +326,13 @@ function startRound(opts) {
     pack: { id: pack.id, title: pack.title }, speedKey: speedKey, speed: SPEEDS[speedKey],
     queue: words.slice(), total: words.length, live: [], lanes: new Set(),
     cuts: [], misses: new Map(), streak: 0, best: 0,
-    sw: new utils.Stopwatch(), paused: false, ended: false, playing: false,
+    sw: new utils.Stopwatch(), paused: false, frozen: false, ended: false, playing: false,
     lastSpawn: -1e9, lastWordsAt: performance.now(),
     rec: null, tick: null, endTimer: null, countToken: 0, ui: null
   };
   renderStage();
   S.rec = createRecognizer({
-    lang: 'en-IN', revise: true,
+    lang: 'en-IN', revise: true, alternatives: 3,   // also looks at the engine's 2nd and 3rd best guesses
     onWords: onWords, onStatus: setStatus,
     onError: function () { C.ui.session.pause(); C.ui.micDenied(function () { C.ui.session.resume(); }); },
     // keep trying during a round instead of silently giving up mid-game
@@ -360,6 +398,27 @@ function setStatus(state) {
   if (!S || !S.ui) return;
   S.ui.pillText.textContent = { listening: 'Listening', reconnecting: 'Reconnecting', paused: 'Paused' }[state] || 'Listening';
   S.ui.pill.setAttribute('data-state', state);
+  // While the microphone reconnects nothing you say can be heard, so the round stands still (clock and falling words)
+  // and a word is never counted as missed for that time. It carries on the moment the mic is back.
+  if (S.playing && !S.paused && !S.ended) {
+    if (state === 'reconnecting' || state === 'paused') freezeRound();
+    else if (state === 'listening') thawRound();
+  }
+}
+
+function freezeRound() {
+  if (!S || S.frozen) return;
+  S.frozen = true;
+  S.sw.pause();
+  S.live.forEach(function (w) { if (w.anim) { try { w.anim.pause(); } catch (e) { /* ignore */ } } });
+}
+
+function thawRound() {
+  if (!S || !S.frozen) return;
+  S.frozen = false;
+  S.lastWordsAt = performance.now();
+  S.sw.start();
+  S.live.forEach(function (w) { if (w.anim) { try { w.anim.play(); } catch (e) { /* ignore */ } } });
 }
 
 function updateScore() {
@@ -387,7 +446,7 @@ async function runCountdown() {
 function lifeMs() { return Math.max(60, Math.round(S.speed.lifeMs * TIMING.lifeScale)); }
 
 function tick() {
-  if (!S || S.ended || S.paused || !S.playing) return;
+  if (!S || S.ended || S.paused || !S.playing || S.frozen) return;
   const t = now();
   // stall watchdog: words are falling but the engine has gone quiet for too long
   if (S.live.length && performance.now() - S.lastWordsAt > 10000) restartRecognition();
@@ -483,6 +542,7 @@ function restartRecognition() {
 function onPause() {
   if (!S || S.ended) return;
   S.paused = true;
+  S.frozen = false;   // the pause takes over from a mic-reconnect freeze
   S.countToken++;
   S.sw.pause();
   S.live.forEach(function (w) { if (w.anim) { try { w.anim.pause(); } catch (e) { /* ignore */ } } });
@@ -494,6 +554,7 @@ function onPause() {
 function onResume() {
   if (!S || S.ended) return;
   S.paused = false;
+  S.frozen = false;
   S.lastWordsAt = performance.now();
   setPauseBtn(false);
   setStatus('listening');

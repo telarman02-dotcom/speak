@@ -107,6 +107,8 @@ function pruneSessions(db) {
 
 /** Applied in memory when data is loaded (older data from before the limits). It reaches storage with the next save. */
 function enforceLimits(db) {
+  // weak words saved before "addedAt" existed: use the last time they were missed
+  db.weakWords.forEach(function (e) { if (e && typeof e === 'object' && !e.addedAt) e.addedAt = e.lastMissedAt || 0; });
   pruneSessions(db);
   db.sessions.forEach(function (x) {
     if (!x || typeof x !== 'object') return;
@@ -237,6 +239,7 @@ function cleanWeak(w) {
       missCount: num(w.missCount, 0, 1e6, 0),
       greenStreak: num(w.greenStreak, 0, 1000, 0),
       lastMissedAt: num(w.lastMissedAt, 0, 8.64e15, null),
+      addedAt: num(w.addedAt, 0, 8.64e15, num(w.lastMissedAt, 0, 8.64e15, 0)),   // when the word first became a weak word
       mastered: w.mastered === true
     }
   };
@@ -359,7 +362,8 @@ export async function saveSession(session, extra) {
 
     const now = Date.now();
     parsed.missed.forEach(function (m, key) {
-      const e = db.weakWords.get(key) || { schemaVersion: 1, word: m.word, missCount: 0, greenStreak: 0, lastMissedAt: null, mastered: false };
+      const e = db.weakWords.get(key) || { schemaVersion: 1, word: m.word, missCount: 0, greenStreak: 0, lastMissedAt: null, addedAt: now, mastered: false };
+      if (e.mastered) e.addedAt = now;   // a word that was mastered and is missed again counts as a NEW weak word
       e.missCount += m.count;
       e.greenStreak = 0;
       e.mastered = false;

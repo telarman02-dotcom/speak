@@ -105,10 +105,13 @@ function attachWordReveal(scroll, spans, getAnchorY) {
     const anchor = getAnchorY ? getAnchorY(top) : 0;           // viewport-y of the reading position
     const start = anchor - lineH * 0.5;                        // hide the line above the window
     const end = anchor + lineH * 3.05;                         // current line + exactly two below
+    // read every position first, then write: changing a class between reads forced a fresh layout for EVERY word
+    const ys = new Array(spans.length);
+    for (let i = 0; i < spans.length; i++) ys[i] = spans[i].offsetTop - top;
     for (let i = 0; i < spans.length; i++) {
+      const want = ys[i] >= start && ys[i] < end;               // non-cumulative rolling window
       const el = spans[i];
-      const y = el.offsetTop - top;
-      el.classList.toggle('lit', y >= start && y < end);        // non-cumulative rolling window
+      if (el.classList.contains('lit') !== want) el.classList.toggle('lit', want);   // only touch words that changed
     }
   }
   function onScroll() {
@@ -254,6 +257,7 @@ function startReading() {
   S.sw.start();
   S.rec = createRecognizer({
     lang: 'en-IN',
+    releaseMs: 350,   // the last word of a phrase no longer waits for the engine's final result
     onWords: onWords,
     onStatus: setStatus,
     onError: function () { C.ui.session.pause(); C.ui.micDenied(function () { C.ui.session.resume(); }); },

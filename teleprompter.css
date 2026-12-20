@@ -37,7 +37,7 @@
 .reading .tok.active { color: var(--text); border-bottom: 2px solid var(--accent); }
 /* session uses the same rolling 2-line window around the word being read */
 .read-scroll.reading .tok {
-  transition: color 0.35s ease, opacity 0.35s ease, filter 0.35s ease;
+  transition: color 0.12s ease, opacity 0.3s ease, filter 0.3s ease;   /* green / red now show up at once */
 }
 .read-scroll.reading .tok:not(.lit) {
   opacity: 0.5;
